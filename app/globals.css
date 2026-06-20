@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #08080c;
+  --color-bg-soft: #0e0e16;
+  --color-surface: #14141f;
+  --color-surface-2: #1b1b2a;
+  --color-border: #26263a;
+  --color-border-soft: #1d1d2c;
+  --color-text: #ededf2;
+  --color-muted: #9a9ab0;
+  --color-faint: #6b6b85;
+
+  --color-accent: #8b5cf6;
+  --color-accent-2: #6366f1;
+  --color-accent-soft: #a78bfa;
+
+  --color-success: #34d399;
+  --color-danger: #f87171;
+  --color-warning: #fbbf24;
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+
+  --radius-xl2: 1.25rem;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+body {
+  font-family: var(--font-sans);
+  /* Resplandor sutil premium en el fondo */
+  background-image:
+    radial-gradient(60rem 60rem at 85% -10%, rgba(139, 92, 246, 0.10), transparent 60%),
+    radial-gradient(50rem 50rem at -10% 10%, rgba(99, 102, 241, 0.08), transparent 55%);
+  background-attachment: fixed;
+}
+
+/* Scrollbar discreto */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-surface-2);
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/80 backdrop-blur-sm;
+  }
+
+  .btn,
+  .btn-primary,
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium
+           transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply text-white shadow-lg;
+    background-image: linear-gradient(135deg, var(--color-accent), var(--color-accent-2));
+    box-shadow: 0 8px 24px -8px rgba(139, 92, 246, 0.6);
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  .btn-ghost {
+    @apply border border-[var(--color-border)] bg-[var(--color-surface-2)]/60 text-[var(--color-text)];
+  }
+  .btn-ghost:hover:not(:disabled) {
+    @apply border-[var(--color-accent)]/50 bg-[var(--color-surface-2)];
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-soft)] px-4 py-2.5
+           text-sm text-[var(--color-text)] placeholder:text-[var(--color-faint)]
+           outline-none transition focus:border-[var(--color-accent)]/70
+           focus:ring-2 focus:ring-[var(--color-accent)]/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wide text-[var(--color-muted)];
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)]
+           bg-[var(--color-surface-2)]/60 px-3 py-1 text-xs font-medium text-[var(--color-muted)];
+  }
+}

@@ -1,0 +1,284 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Calendar } from "@/components/calendar";
+import type { Professional } from "@/lib/types";
+import type { Slot } from "@/lib/slots";
+import { getSlots, createAppointment } from "./actions";
+
+export interface ProfessionalWithDays extends Professional {
+  weekdays: number[];
+  blocked: { start: string; end: string }[];
+}
+
+function formatDateLabel(dateStr: string) {
+  const d = new Date(dateStr + "T00:00:00");
+  return d.toLocaleDateString("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
+export function BookingFlow({
+  professionals,
+}: {
+  professionals: ProfessionalWithDays[];
+}) {
+  const router = useRouter();
+  const [pro, setPro] = useState<ProfessionalWithDays | null>(null);
+  const [date, setDate] = useState<string | null>(null);
+  const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+  const [loadingSlots, startSlots] = useTransition();
+  const [booking, startBooking] = useTransition();
+
+  function selectPro(p: ProfessionalWithDays) {
+    setPro(p);
+    setDate(null);
+    setSlots(null);
+    setSlot(null);
+    setError("");
+  }
+
+  function selectDate(d: string) {
+    if (!pro) return;
+    setDate(d);
+    setSlot(null);
+    setError("");
+    startSlots(async () => {
+      const result = await getSlots(pro.id, d);
+      setSlots(result);
+    });
+  }
+
+  function confirm() {
+    if (!pro || !slot) return;
+    setError("");
+    startBooking(async () => {
+      const res = await createAppointment(
+        pro.id,
+        slot.startISO,
+        slot.endISO,
+        notes,
+      );
+      if (res.ok) {
+        router.push("/mis-citas?nueva=1");
+      } else {
+        setError(res.error);
+        // Recargar slots por si el horario se ocupó
+        if (date) {
+          const fresh = await getSlots(pro.id, date);
+          setSlots(fresh);
+          setSlot(null);
+        }
+      }
+    });
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+      {/* Columna izquierda: profesional + calendario */}
+      <div className="space-y-6">
+        <section>
+          <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+            1 · Profesional
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {professionals.map((p) => {
+              const active = pro?.id === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => selectPro(p)}
+                  className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                    active
+                      ? "border-[var(--color-accent)] bg-[var(--color-surface-2)]"
+                      : "border-[var(--color-border)] bg-[var(--color-surface)]/60 hover:border-[var(--color-accent)]/50"
+                  }`}
+                >
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--color-accent)] to-[var(--color-accent-2)] text-sm font-semibold text-white">
+                    {initials(p.name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="block truncate text-xs text-[var(--color-muted)]">
+                      {p.specialty} · {p.slot_minutes} min
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {pro && (
+          <section>
+            <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+              2 · Fecha
+            </h2>
+            <Calendar
+              value={date}
+              onSelect={selectDate}
+              enabledWeekdays={pro.weekdays}
+              disabledRanges={pro.blocked}
+            />
+          </section>
+        )}
+      </div>
+
+      {/* Columna derecha: horarios + confirmación */}
+      <div className="space-y-6">
+        <section className="card min-h-[20rem] p-6">
+          <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+            3 · Horario
+          </h2>
+
+          {!pro && (
+            <Empty>Selecciona un profesional para empezar.</Empty>
+          )}
+          {pro && !date && <Empty>Elige una fecha en el calendario.</Empty>}
+          {pro && date && loadingSlots && <Empty>Buscando horarios…</Empty>}
+
+          {pro && date && !loadingSlots && slots && (
+            <>
+              <p className="mb-4 text-sm capitalize text-[var(--color-text)]">
+                {formatDateLabel(date)}
+              </p>
+              {slots.length === 0 ? (
+                <Empty>No hay horarios disponibles este día.</Empty>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {slots.map((s) => {
+                      const active = slot?.startISO === s.startISO;
+                      if (s.taken) {
+                        return (
+                          <button
+                            key={s.startISO}
+                            type="button"
+                            disabled
+                            title="Horario ocupado"
+                            className="cursor-not-allowed rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-bg-soft)]/40 py-2.5 text-sm font-medium text-[var(--color-faint)] line-through"
+                          >
+                            {s.label}
+                          </button>
+                        );
+                      }
+                      return (
+                        <button
+                          key={s.startISO}
+                          type="button"
+                          onClick={() => setSlot(s)}
+                          className={`rounded-xl border py-2.5 text-sm font-medium transition ${
+                            active
+                              ? "border-[var(--color-accent)] bg-gradient-to-br from-[var(--color-accent)] to-[var(--color-accent-2)] text-white"
+                              : "border-[var(--color-border)] bg-[var(--color-bg-soft)] text-[var(--color-text)] hover:border-[var(--color-accent)]/60"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {slots.every((s) => s.taken) && (
+                    <p className="mt-4 text-center text-sm text-[var(--color-faint)]">
+                      Todos los horarios de este día están ocupados.
+                    </p>
+                  )}
+                  <p className="mt-4 flex items-center gap-2 text-xs text-[var(--color-faint)]">
+                    <span className="inline-block h-3 w-5 rounded border border-dashed border-[var(--color-border)]" />
+                    Tachado = ocupado
+                  </p>
+                </>
+              )}
+            </>
+          )}
+        </section>
+
+        {slot && pro && date && (
+          <section className="card p-6">
+            <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+              4 · Confirmar
+            </h2>
+
+            <dl className="space-y-2 text-sm">
+              <Row label="Profesional" value={pro.name} />
+              <Row label="Fecha" value={formatDateLabel(date)} capitalize />
+              <Row label="Hora" value={`${slot.label} h`} />
+            </dl>
+
+            <div className="mt-4">
+              <label htmlFor="notes" className="label">
+                Notas (opcional)
+              </label>
+              <textarea
+                id="notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                placeholder="Motivo de la cita, detalles…"
+                className="input resize-none"
+              />
+            </div>
+
+            {error && (
+              <p className="mt-3 rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/10 px-3 py-2 text-sm text-[var(--color-danger)]">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={confirm}
+              disabled={booking}
+              className="btn-primary mt-5 w-full"
+            >
+              {booking ? "Confirmando…" : "Confirmar cita"}
+            </button>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="grid h-40 place-items-center text-center text-sm text-[var(--color-faint)]">
+      {children}
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+  capitalize,
+}: {
+  label: string;
+  value: string;
+  capitalize?: boolean;
+}) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-[var(--color-muted)]">{label}</dt>
+      <dd className={`text-right font-medium ${capitalize ? "capitalize" : ""}`}>
+        {value}
+      </dd>
+    </div>
+  );
+}

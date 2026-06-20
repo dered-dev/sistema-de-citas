@@ -1,0 +1,222 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import type { AppointmentStatus } from "@/lib/types";
+
+async function assertAdmin() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Sin sesión");
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  if (profile?.role !== "admin" && profile?.role !== "superadmin")
+    throw new Error("No autorizado");
+  return supabase;
+}
+
+/**
+ * Vincula una ficha de profesional con una cuenta de doctor por correo.
+ * Si la cuenta ya existe -> la vincula y la marca como doctor ahora.
+ * Si no existe -> guarda el login_email y se vinculará al registrarse.
+ */
+export async function assignDoctor(professionalId: string, email: string) {
+  const supabase = await assertAdmin();
+  const clean = email.trim().toLowerCase();
+  if (!clean) return { ok: false as const, error: "Correo requerido." };
+
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("email", clean)
+    .maybeSingle();
+
+  await supabase
+    .from("professionals")
+    .update({ login_email: clean, profile_id: existing?.id ?? null })
+    .eq("id", professionalId);
+
+  if (existing) {
+    await supabase
+      .from("profiles")
+      .update({ role: "doctor" })
+      .eq("id", existing.id);
+  }
+
+  revalidatePath("/admin/profesionales");
+  return { ok: true as const, linked: Boolean(existing) };
+}
+
+/** Normaliza un texto a slug: minúsculas, sin acentos, solo a-z0-9 y guiones. */
+function slugify(v: string) {
+  return v
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export type SlugResult =
+  | { ok: true; slug: string }
+  | { ok: false; error: string };
+
+/** Personaliza el slug (URL pública) de un profesional. */
+export async function updateSlug(
+  professionalId: string,
+  raw: string,
+): Promise<SlugResult> {
+  const supabase = await assertAdmin();
+  const slug = slugify(raw);
+
+  if (!slug) return { ok: false, error: "El slug no puede quedar vacío." };
+  if (slug.length > 60) return { ok: false, error: "Máximo 60 caracteres." };
+
+  const { data: clash } = await supabase
+    .from("professionals")
+    .select("id")
+    .eq("slug", slug)
+    .neq("id", professionalId)
+    .maybeSingle();
+  if (clash) return { ok: false, error: "Ese slug ya está en uso." };
+
+  const { error } = await supabase
+    .from("professionals")
+    .update({ slug })
+    .eq("id", professionalId);
+
+  if (error) {
+    if (error.code === "23505")
+      return { ok: false, error: "Ese slug ya está en uso." };
+    return { ok: false, error: "No se pudo guardar." };
+  }
+
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/mi-agenda");
+  return { ok: true, slug };
+}
+
+/** Desvincula la cuenta de doctor de una ficha y la regresa a cliente. */
+export async function unassignDoctor(professionalId: string) {
+  const supabase = await assertAdmin();
+
+  const { data: prof } = await supabase
+    .from("professionals")
+    .select("profile_id")
+    .eq("id", professionalId)
+    .single();
+
+  await supabase
+    .from("professionals")
+    .update({ profile_id: null, login_email: null })
+    .eq("id", professionalId);
+
+  if (prof?.profile_id) {
+    await supabase
+      .from("profiles")
+      .update({ role: "client" })
+      .eq("id", prof.profile_id);
+  }
+
+  revalidatePath("/admin/profesionales");
+  return { ok: true as const };
+}
+
+export async function setAppointmentStatus(
+  id: string,
+  status: AppointmentStatus,
+  reason?: string,
+) {
+  const supabase = await assertAdmin();
+  const patch: { status: AppointmentStatus; cancellation_reason?: string | null } =
+    { status };
+  if (status === "cancelled") {
+    patch.cancellation_reason = reason?.trim() || null;
+  }
+  await supabase.from("appointments").update(patch).eq("id", id);
+  revalidatePath("/admin");
+}
+
+export async function createProfessional(formData: FormData) {
+  const supabase = await assertAdmin();
+  const name = String(formData.get("name") ?? "").trim();
+  const specialty = String(formData.get("specialty") ?? "").trim();
+  const bio = String(formData.get("bio") ?? "").trim();
+  const slot_minutes = Number(formData.get("slot_minutes") ?? 30);
+
+  if (!name) return;
+
+  await supabase.from("professionals").insert({
+    name,
+    specialty: specialty || null,
+    bio: bio || null,
+    slot_minutes: Number.isFinite(slot_minutes) ? slot_minutes : 30,
+  });
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function toggleProfessional(id: string, active: boolean) {
+  const supabase = await assertAdmin();
+  await supabase.from("professionals").update({ active }).eq("id", id);
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function addWorkingHour(formData: FormData) {
+  const supabase = await assertAdmin();
+  const professional_id = String(formData.get("professional_id") ?? "");
+  const weekday = Number(formData.get("weekday"));
+  const start_time = String(formData.get("start_time") ?? "");
+  const end_time = String(formData.get("end_time") ?? "");
+
+  if (!professional_id || start_time >= end_time) return;
+
+  await supabase.from("working_hours").insert({
+    professional_id,
+    weekday,
+    start_time,
+    end_time,
+  });
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function deleteWorkingHour(id: string) {
+  const supabase = await assertAdmin();
+  await supabase.from("working_hours").delete().eq("id", id);
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function addTimeOff(formData: FormData) {
+  const supabase = await assertAdmin();
+  const professional_id = String(formData.get("professional_id") ?? "");
+  const start_date = String(formData.get("start_date") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  // Fin opcional: si no se indica, el bloqueo es de un solo día.
+  const end_date = String(formData.get("end_date") ?? "") || start_date;
+
+  if (!professional_id || !start_date || start_date > end_date) return;
+
+  await supabase.from("time_off").insert({
+    professional_id,
+    start_date,
+    end_date,
+    reason: reason || null,
+  });
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function deleteTimeOff(id: string) {
+  const supabase = await assertAdmin();
+  await supabase.from("time_off").delete().eq("id", id);
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
