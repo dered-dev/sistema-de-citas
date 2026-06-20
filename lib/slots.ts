@@ -1,4 +1,5 @@
 import type { WorkingHour } from "./types";
+import { businessWallToUtc, businessTimeLabel } from "./timezone";
 
 export interface Slot {
   /** ISO string del inicio del slot */
@@ -33,7 +34,7 @@ export function generateSlots(
   now: Date = new Date(),
 ): Slot[] {
   const [year, month, day] = dateStr.split("-").map(Number);
-  // weekday del día seleccionado (en hora local)
+  // weekday del día seleccionado (de la fecha calendario; no depende de tz)
   const weekday = new Date(year, month - 1, day).getDay();
 
   const blocks = workingHours
@@ -46,8 +47,9 @@ export function generateSlots(
     const { h: sh, m: sm } = parseTime(block.start_time);
     const { h: eh, m: em } = parseTime(block.end_time);
 
-    let cursor = new Date(year, month - 1, day, sh, sm, 0, 0);
-    const blockEnd = new Date(year, month - 1, day, eh, em, 0, 0);
+    // Las horas de pared se interpretan en la zona del negocio -> instante UTC.
+    let cursor = businessWallToUtc(year, month, day, sh, sm);
+    const blockEnd = businessWallToUtc(year, month, day, eh, em);
 
     while (cursor.getTime() + slotMinutes * 60000 <= blockEnd.getTime()) {
       const end = new Date(cursor.getTime() + slotMinutes * 60000);
@@ -61,11 +63,7 @@ export function generateSlots(
         slots.push({
           startISO,
           endISO: end.toISOString(),
-          label: cursor.toLocaleTimeString("es-MX", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          }),
+          label: businessTimeLabel(cursor),
           taken: isBooked,
         });
       }

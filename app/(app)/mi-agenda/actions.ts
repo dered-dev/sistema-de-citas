@@ -52,7 +52,15 @@ export async function addMyWorkingHour(formData: FormData) {
   const weekday = Number(formData.get("weekday"));
   const start_time = String(formData.get("start_time") ?? "");
   const end_time = String(formData.get("end_time") ?? "");
-  if (start_time >= end_time) return;
+  if (
+    !Number.isInteger(weekday) ||
+    weekday < 0 ||
+    weekday > 6 ||
+    !start_time ||
+    !end_time ||
+    start_time >= end_time
+  )
+    return;
 
   await supabase.from("working_hours").insert({
     professional_id: professionalId,

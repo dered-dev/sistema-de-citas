@@ -12,19 +12,29 @@ create policy "professionals: lectura pública"
   to anon
   using (active = true);
 
--- Horarios de trabajo: lectura pública (info no sensible)
+-- Horarios: lectura pública SOLO de profesionales activos
 drop policy if exists "working_hours: lectura pública" on public.working_hours;
 create policy "working_hours: lectura pública"
   on public.working_hours for select
   to anon
-  using (true);
+  using (
+    exists (
+      select 1 from public.professionals p
+      where p.id = working_hours.professional_id and p.active
+    )
+  );
 
--- Bloqueos: lectura pública
+-- Bloqueos: lectura pública SOLO de profesionales activos
 drop policy if exists "time_off: lectura pública" on public.time_off;
 create policy "time_off: lectura pública"
   on public.time_off for select
   to anon
-  using (true);
+  using (
+    exists (
+      select 1 from public.professionals p
+      where p.id = time_off.professional_id and p.active
+    )
+  );
 
 -- Horas ocupadas (solo timestamps, sin datos personales) para anon
 grant execute on function public.get_taken_slots(uuid, timestamptz, timestamptz)

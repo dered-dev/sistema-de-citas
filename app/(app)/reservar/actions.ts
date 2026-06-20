@@ -3,18 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { generateSlots, type Slot } from "@/lib/slots";
+import {
+  businessWallToUtc,
+  instantToBusinessDateStr,
+} from "@/lib/timezone";
 import type { TimeOff, WorkingHour } from "@/lib/types";
 
-/** Convierte un instante ISO a fecha local "YYYY-MM-DD". */
-function localDateStr(iso: string) {
-  const d = new Date(iso);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function isDateBlocked(dateStr: string, blocks: Pick<TimeOff, "start_date" | "end_date">[]) {
+function isDateBlocked(
+  dateStr: string,
+  blocks: Pick<TimeOff, "start_date" | "end_date">[],
+) {
   return blocks.some((b) => dateStr >= b.start_date && dateStr <= b.end_date);
 }
 
@@ -77,10 +75,10 @@ export async function getSlots(
     .select("*")
     .eq("professional_id", professionalId);
 
-  // Rango del día seleccionado para buscar citas existentes
+  // Rango del día seleccionado (en la zona del negocio) para buscar citas.
   const [y, m, d] = dateStr.split("-").map(Number);
-  const dayStart = new Date(y, m - 1, d, 0, 0, 0);
-  const dayEnd = new Date(y, m - 1, d, 23, 59, 59);
+  const dayStart = businessWallToUtc(y, m, d, 0, 0);
+  const dayEnd = new Date(businessWallToUtc(y, m, d + 1, 0, 0).getTime() - 1);
 
   // Función SECURITY DEFINER: ve TODAS las horas ocupadas (no solo las propias),
   // sin exponer datos personales. Necesaria porque RLS oculta citas ajenas.
@@ -102,24 +100,62 @@ export async function getSlots(
   );
 }
 
-/** Verifica que un instante no caiga en una fecha bloqueada del profesional. */
-async function startIsBlocked(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+/**
+ * Valida en el SERVIDOR que un (start, end) sea un slot legítimo del profesional:
+ * profesional activo, día no bloqueado, dentro de su horario y con la duración
+ * correcta. No confía en lo que envía el cliente.
+ */
+export async function validateBookingSlot(
   professionalId: string,
   startISO: string,
-) {
+  endISO: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = await createClient();
+
+  const { data: professional } = await supabase
+    .from("professionals")
+    .select("slot_minutes, active")
+    .eq("id", professionalId)
+    .single();
+
+  if (!professional || !professional.active) {
+    return { ok: false, error: "Profesional no disponible." };
+  }
+
+  const dateStr = instantToBusinessDateStr(startISO);
+
   const { data: timeOff } = await supabase
     .from("time_off")
     .select("start_date, end_date")
     .eq("professional_id", professionalId);
-  return isDateBlocked(localDateStr(startISO), (timeOff ?? []) as TimeOff[]);
+  if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) {
+    return { ok: false, error: "Ese día no está disponible. Elige otro." };
+  }
+
+  const { data: workingHours } = await supabase
+    .from("working_hours")
+    .select("*")
+    .eq("professional_id", professionalId);
+
+  // Reconstruye los slots reales del día y exige coincidencia exacta.
+  const valid = generateSlots(
+    dateStr,
+    (workingHours ?? []) as WorkingHour[],
+    professional.slot_minutes,
+    new Set(),
+  ).some((s) => s.startISO === startISO && s.endISO === endISO);
+
+  if (!valid) {
+    return { ok: false, error: "Ese horario no es válido. Elige otro." };
+  }
+  return { ok: true };
 }
 
 export type BookingResult =
   | { ok: true; id: string }
   | { ok: false; error: string };
 
-/** Crea una cita. Valida sesión, bloqueos y evita doble reserva. */
+/** Crea una cita. Valida sesión, horario real y evita doble reserva. */
 export async function createAppointment(
   professionalId: string,
   startISO: string,
@@ -138,9 +174,8 @@ export async function createAppointment(
     return { ok: false, error: "Ese horario ya pasó. Elige otro." };
   }
 
-  if (await startIsBlocked(supabase, professionalId, startISO)) {
-    return { ok: false, error: "Ese día no está disponible. Elige otro." };
-  }
+  const check = await validateBookingSlot(professionalId, startISO, endISO);
+  if (!check.ok) return check;
 
   const { data, error } = await supabase
     .from("appointments")

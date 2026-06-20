@@ -28,24 +28,40 @@ async function assertAdmin() {
 export async function assignDoctor(professionalId: string, email: string) {
   const supabase = await assertAdmin();
   const clean = email.trim().toLowerCase();
-  if (!clean) return { ok: false as const, error: "Correo requerido." };
+  if (!clean || !clean.includes("@")) {
+    return { ok: false as const, error: "Correo inválido." };
+  }
 
   const { data: existing } = await supabase
     .from("profiles")
-    .select("id")
+    .select("id, role")
     .eq("email", clean)
     .maybeSingle();
 
-  await supabase
-    .from("professionals")
-    .update({ login_email: clean, profile_id: existing?.id ?? null })
-    .eq("id", professionalId);
-
+  // Si la cuenta ya existe, primero aplica el rol (puede ser rechazado por el
+  // trigger enforce_role_change). Hacerlo antes evita un vínculo huérfano.
   if (existing) {
-    await supabase
+    if (existing.role === "superadmin") {
+      return { ok: false as const, error: "Ese usuario es superadmin." };
+    }
+    const { error: roleErr } = await supabase
       .from("profiles")
       .update({ role: "doctor" })
       .eq("id", existing.id);
+    if (roleErr) {
+      return {
+        ok: false as const,
+        error: "No se pudo asignar el rol de doctor a esa cuenta.",
+      };
+    }
+  }
+
+  const { error: profErr } = await supabase
+    .from("professionals")
+    .update({ login_email: clean, profile_id: existing?.id ?? null })
+    .eq("id", professionalId);
+  if (profErr) {
+    return { ok: false as const, error: "No se pudo vincular la ficha." };
   }
 
   revalidatePath("/admin/profesionales");
@@ -111,16 +127,24 @@ export async function unassignDoctor(professionalId: string) {
     .eq("id", professionalId)
     .single();
 
-  await supabase
-    .from("professionals")
-    .update({ profile_id: null, login_email: null })
-    .eq("id", professionalId);
-
+  // Primero regresa el rol a 'client' (puede fallar por el trigger); así no se
+  // desvincula la ficha dejando una cuenta marcada como doctor sin ficha.
   if (prof?.profile_id) {
-    await supabase
+    const { error: roleErr } = await supabase
       .from("profiles")
       .update({ role: "client" })
       .eq("id", prof.profile_id);
+    if (roleErr) {
+      return { ok: false as const, error: "No se pudo desvincular la cuenta." };
+    }
+  }
+
+  const { error: profErr } = await supabase
+    .from("professionals")
+    .update({ profile_id: null, login_email: null })
+    .eq("id", professionalId);
+  if (profErr) {
+    return { ok: false as const, error: "No se pudo desvincular la ficha." };
   }
 
   revalidatePath("/admin/profesionales");
@@ -175,7 +199,16 @@ export async function addWorkingHour(formData: FormData) {
   const start_time = String(formData.get("start_time") ?? "");
   const end_time = String(formData.get("end_time") ?? "");
 
-  if (!professional_id || start_time >= end_time) return;
+  if (
+    !professional_id ||
+    !Number.isInteger(weekday) ||
+    weekday < 0 ||
+    weekday > 6 ||
+    !start_time ||
+    !end_time ||
+    start_time >= end_time
+  )
+    return;
 
   await supabase.from("working_hours").insert({
     professional_id,

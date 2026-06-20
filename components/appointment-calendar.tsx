@@ -372,11 +372,23 @@ function TimeGrid({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const hours = Array.from(
-    { length: DAY_END_H - DAY_START_H + 1 },
-    (_, i) => DAY_START_H + i,
-  );
-  const bodyH = (DAY_END_H - DAY_START_H) * HOUR_PX;
+  // Rango horario dinámico: parte de 07:00–21:00 pero se expande si hay citas
+  // fuera de esa ventana, para no ocultarlas.
+  let startH = DAY_START_H;
+  let endH = DAY_END_H;
+  for (const day of days) {
+    for (const a of byDay.get(ymd(day)) ?? []) {
+      const s = new Date(a.starts_at);
+      const e = new Date(a.ends_at);
+      startH = Math.min(startH, s.getHours());
+      endH = Math.max(endH, e.getHours() + (e.getMinutes() > 0 ? 1 : 0));
+    }
+  }
+  startH = Math.max(0, startH);
+  endH = Math.min(24, Math.max(endH, startH + 1));
+
+  const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
+  const bodyH = (endH - startH) * HOUR_PX;
   const todayKey = ymd(new Date());
 
   return (
@@ -438,7 +450,7 @@ function TimeGrid({
                 const e = new Date(a.ends_at);
                 const startMin = s.getHours() * 60 + s.getMinutes();
                 const endMin = e.getHours() * 60 + e.getMinutes();
-                const top = ((startMin - DAY_START_H * 60) / 60) * HOUR_PX;
+                const top = ((startMin - startH * 60) / 60) * HOUR_PX;
                 const height = Math.max(((endMin - startMin) / 60) * HOUR_PX - 2, 20);
                 if (top < -HOUR_PX || top > bodyH) return null;
                 const c = colorOf(a.professional_id);

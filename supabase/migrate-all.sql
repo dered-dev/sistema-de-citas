@@ -1,10 +1,9 @@
 -- =============================================================
 --  MIGRACIÓN CONSOLIDADA — corre TODO este archivo de una vez
---  en: Supabase Dashboard -> SQL Editor
---  Es idempotente: seguro re-ejecutar. NO borra datos.
---  (No incluye schema.sql, que ya creó las tablas base.)
+--  en: Supabase Dashboard -> SQL Editor.
+--  Idempotente. NO borra datos. (No incluye schema.sql.)
+--  Generado a partir de las migraciones individuales en orden.
 -- =============================================================
-
 
 -- ####################################################################
 -- ## roles.sql
@@ -79,8 +78,16 @@ $$;
 create or replace function public.enforce_role_change()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.role is distinct from old.role and not public.is_superadmin() then
-    raise exception 'No autorizado para cambiar el rol';
+  if new.role is distinct from old.role then
+    -- Asignar o quitar 'superadmin' solo lo hace un superadmin
+    if (old.role = 'superadmin' or new.role = 'superadmin')
+       and not public.is_superadmin() then
+      raise exception 'Solo el superadmin puede asignar o quitar superadmin';
+    end if;
+    -- Cualquier otro cambio de rol requiere ser admin (o superadmin)
+    if not public.is_admin() then
+      raise exception 'No autorizado para cambiar el rol';
+    end if;
   end if;
   return new;
 end;
@@ -134,12 +141,15 @@ security definer
 set search_path = public
 stable
 as $$
-  select starts_at
-  from public.appointments
-  where professional_id = p_professional
-    and status <> 'cancelled'
-    and starts_at >= p_from
-    and starts_at <= p_to;
+  select a.starts_at
+  from public.appointments a
+  join public.professionals p on p.id = a.professional_id
+  where a.professional_id = p_professional
+    and p.active                       -- solo profesionales públicos/activos
+    and a.status <> 'cancelled'
+    and a.starts_at >= p_from
+    and a.starts_at <= p_to
+    and p_to <= p_from + interval '62 days';  -- acota el rango (anti-scan)
 $$;
 
 -- Solo expone marcas de tiempo ocupadas; ningún dato personal.
@@ -347,12 +357,16 @@ drop policy if exists "user_invites: admin borra" on public.user_invites;
 create policy "user_invites: admin borra"
   on public.user_invites for delete using (public.is_admin());
 
--- Blindaje: solo el superadmin puede pre-autorizar roles distintos de 'client'
+-- Blindaje: solo el superadmin puede pre-autorizar 'superadmin'.
+-- El admin puede pre-autorizar client/admin/doctor.
 create or replace function public.enforce_invite_role()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.role <> 'client' and not public.is_superadmin() then
-    raise exception 'Solo el superadmin puede asignar ese rol';
+  if new.role = 'superadmin' and not public.is_superadmin() then
+    raise exception 'Solo el superadmin puede asignar superadmin';
+  end if;
+  if not public.is_admin() then
+    raise exception 'No autorizado';
   end if;
   return new;
 end;
@@ -402,3 +416,233 @@ begin
   return new;
 end;
 $$;
+
+-- ####################################################################
+-- ## public-booking.sql
+-- ####################################################################
+
+-- =============================================================
+--  Página pública de reserva por profesional
+--  Permite a visitantes SIN sesión ver el profesional y su
+--  disponibilidad (reservar sigue requiriendo iniciar sesión).
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+-- Profesionales activos: lectura pública
+drop policy if exists "professionals: lectura pública" on public.professionals;
+create policy "professionals: lectura pública"
+  on public.professionals for select
+  to anon
+  using (active = true);
+
+-- Horarios: lectura pública SOLO de profesionales activos
+drop policy if exists "working_hours: lectura pública" on public.working_hours;
+create policy "working_hours: lectura pública"
+  on public.working_hours for select
+  to anon
+  using (
+    exists (
+      select 1 from public.professionals p
+      where p.id = working_hours.professional_id and p.active
+    )
+  );
+
+-- Bloqueos: lectura pública SOLO de profesionales activos
+drop policy if exists "time_off: lectura pública" on public.time_off;
+create policy "time_off: lectura pública"
+  on public.time_off for select
+  to anon
+  using (
+    exists (
+      select 1 from public.professionals p
+      where p.id = time_off.professional_id and p.active
+    )
+  );
+
+-- Horas ocupadas (solo timestamps, sin datos personales) para anon
+grant execute on function public.get_taken_slots(uuid, timestamptz, timestamptz)
+  to anon;
+
+-- ####################################################################
+-- ## slugs.sql
+-- ####################################################################
+
+-- =============================================================
+--  Slugs amigables para el link público (/p/ana-torres)
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+alter table public.professionals add column if not exists slug text;
+
+-- "Dra. Ana Torres" -> "dra-ana-torres" (sin acentos, solo a-z0-9 y guiones)
+create or replace function public.slugify(v text)
+returns text language sql immutable as $$
+  select trim(both '-' from regexp_replace(
+    translate(lower(coalesce(v, '')), 'áéíóúüñàèìòùç', 'aeiouunaeiouc'),
+    '[^a-z0-9]+', '-', 'g'
+  ));
+$$;
+
+-- Devuelve un slug libre (agrega -2, -3… si ya existe)
+create or replace function public.next_slug(base text)
+returns text language plpgsql stable as $$
+declare
+  s text := nullif(base, '');
+  candidate text;
+  n int := 1;
+begin
+  if s is null then s := 'profesional'; end if;
+  candidate := s;
+  while exists (select 1 from public.professionals where slug = candidate) loop
+    n := n + 1;
+    candidate := s || '-' || n;
+  end loop;
+  return candidate;
+end;
+$$;
+
+create unique index if not exists professionals_slug_key
+  on public.professionals (slug) where slug is not null;
+
+-- Asigna slug automáticamente al crear un profesional
+create or replace function public.set_professional_slug()
+returns trigger language plpgsql as $$
+begin
+  if new.slug is null or new.slug = '' then
+    new.slug := public.next_slug(public.slugify(new.name));
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists set_professional_slug on public.professionals;
+create trigger set_professional_slug
+  before insert on public.professionals
+  for each row execute function public.set_professional_slug();
+
+-- Rellena los slugs de los profesionales existentes
+do $$
+declare r record;
+begin
+  for r in select id, name from public.professionals where slug is null loop
+    update public.professionals
+      set slug = public.next_slug(public.slugify(r.name))
+      where id = r.id;
+  end loop;
+end $$;
+
+-- ####################################################################
+-- ## edit-users.sql
+-- ####################################################################
+
+-- =============================================================
+--  Permitir que admin (y superadmin) editen perfiles de usuarios
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+--
+--  El cambio de ROL sigue protegido por el trigger enforce_role_change
+--  (solo superadmin), así que un admin puede editar el nombre pero NO el rol.
+-- =============================================================
+
+-- Un admin puede editar perfiles, EXCEPTO los de superadmin.
+-- El superadmin (is_superadmin) puede editar cualquiera (también vía su
+-- política "profiles: superadmin gestiona").
+drop policy if exists "profiles: admin actualiza" on public.profiles;
+create policy "profiles: admin actualiza"
+  on public.profiles for update
+  using (
+    public.is_admin()
+    and (public.is_superadmin() or profiles.role <> 'superadmin')
+  )
+  with check (
+    public.is_admin()
+    and (public.is_superadmin() or profiles.role <> 'superadmin')
+  );
+
+-- ####################################################################
+-- ## admin-add-admin.sql
+-- ####################################################################
+
+-- =============================================================
+--  Regla nueva: el admin también puede pre-autorizar admins
+--  (solo 'superadmin' sigue siendo exclusivo del superadmin).
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+create or replace function public.enforce_invite_role()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Solo el superadmin puede pre-autorizar el rol 'superadmin'.
+  if new.role = 'superadmin' and not public.is_superadmin() then
+    raise exception 'Solo el superadmin puede asignar superadmin';
+  end if;
+  -- Cualquier admin/superadmin puede pre-autorizar client/admin/doctor.
+  if not public.is_admin() then
+    raise exception 'No autorizado';
+  end if;
+  return new;
+end;
+$$;
+
+-- ####################################################################
+-- ## admin-add-doctor.sql
+-- ####################################################################
+
+-- =============================================================
+--  Regla nueva: el admin también puede vincular/gestionar doctores.
+--  Para ello debe poder cambiar roles que NO involucren 'superadmin'.
+--  (Asignar o quitar 'superadmin' sigue siendo exclusivo del superadmin.)
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+create or replace function public.enforce_role_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.role is distinct from old.role then
+    -- Cambios que involucran 'superadmin' solo los hace un superadmin
+    if (old.role = 'superadmin' or new.role = 'superadmin')
+       and not public.is_superadmin() then
+      raise exception 'Solo el superadmin puede asignar o quitar superadmin';
+    end if;
+    -- Cualquier otro cambio de rol requiere ser admin (o superadmin)
+    if not public.is_admin() then
+      raise exception 'No autorizado para cambiar el rol';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+-- ####################################################################
+-- ## protect-profile.sql
+-- ####################################################################
+
+-- =============================================================
+--  Endurecer la edición del propio perfil
+--  - WITH CHECK explícito en la política de auto-edición.
+--  - El correo (identidad de login) no se puede cambiar desde la app;
+--    solo el superadmin podría, pero normalmente lo gestiona Supabase Auth.
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+drop policy if exists "profiles: actualizar el propio" on public.profiles;
+create policy "profiles: actualizar el propio"
+  on public.profiles for update
+  using (id = auth.uid())
+  with check (id = auth.uid());
+
+create or replace function public.protect_profile_columns()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- El correo es la identidad de login; ignora cualquier intento de cambiarlo
+  -- (salvo superadmin). Evita spoofing en búsquedas por email (inviteUser, etc.).
+  if new.email is distinct from old.email and not public.is_superadmin() then
+    new.email := old.email;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_columns on public.profiles;
+create trigger protect_profile_columns
+  before update on public.profiles
+  for each row execute function public.protect_profile_columns();

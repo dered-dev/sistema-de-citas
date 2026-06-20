@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { validateBookingSlot } from "../reservar/actions";
 
 /** Cancela una cita del usuario actual (RLS garantiza que sea propia). */
 export async function cancelAppointment(id: string, reason?: string) {
@@ -61,18 +62,13 @@ export async function rescheduleAppointment(
     return { ok: false, error: "Solo puedes reagendar citas confirmadas." };
   }
 
-  // Verifica que el nuevo día no esté bloqueado
-  const newDate = new Date(startISO);
-  const dateStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, "0")}-${String(newDate.getDate()).padStart(2, "0")}`;
-  const { data: timeOff } = await supabase
-    .from("time_off")
-    .select("start_date, end_date")
-    .eq("professional_id", appt.professional_id);
-
-  const blocked = (timeOff ?? []).some(
-    (b) => dateStr >= b.start_date && dateStr <= b.end_date,
+  // Valida en el servidor: profesional activo, día no bloqueado, horario real.
+  const check = await validateBookingSlot(
+    appt.professional_id,
+    startISO,
+    endISO,
   );
-  if (blocked) return { ok: false, error: "Ese día no está disponible." };
+  if (!check.ok) return check;
 
   const { error } = await supabase
     .from("appointments")

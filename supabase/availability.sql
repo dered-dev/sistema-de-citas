@@ -19,12 +19,15 @@ security definer
 set search_path = public
 stable
 as $$
-  select starts_at
-  from public.appointments
-  where professional_id = p_professional
-    and status <> 'cancelled'
-    and starts_at >= p_from
-    and starts_at <= p_to;
+  select a.starts_at
+  from public.appointments a
+  join public.professionals p on p.id = a.professional_id
+  where a.professional_id = p_professional
+    and p.active                       -- solo profesionales públicos/activos
+    and a.status <> 'cancelled'
+    and a.starts_at >= p_from
+    and a.starts_at <= p_to
+    and p_to <= p_from + interval '62 days';  -- acota el rango (anti-scan)
 $$;
 
 -- Solo expone marcas de tiempo ocupadas; ningún dato personal.
