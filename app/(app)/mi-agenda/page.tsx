@@ -11,31 +11,11 @@ import { DoctorAppointmentActions } from "./appointment-actions";
 import { DeleteWorkingHour, DeleteTimeOff } from "./manage";
 import { addMyWorkingHour, addMyTimeOff } from "./actions";
 import { ShareLink } from "@/components/share-link";
-
-const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-function fmt(iso: string) {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("es-MX", {
-      weekday: "short",
-      day: "numeric",
-      month: "long",
-    }),
-    time: d.toLocaleTimeString("es-MX", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }),
-  };
-}
-function fmtDate(d: string) {
-  return new Date(d + "T00:00:00").toLocaleDateString("es-MX", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+import {
+  fmtAppointment as fmt,
+  fmtDateOnly as fmtDate,
+  WEEKDAYS_SHORT,
+} from "@/lib/dates";
 
 export default async function MiAgendaPage() {
   const supabase = await createClient();
@@ -66,24 +46,26 @@ export default async function MiAgendaPage() {
 
   const pro = professional as Professional;
 
-  const { data: apptData } = await supabase
-    .from("appointments")
-    .select("*, professionals(name, specialty), profiles(full_name, email)")
-    .eq("professional_id", pro.id)
-    .order("starts_at", { ascending: true });
-
-  const { data: hours } = await supabase
-    .from("working_hours")
-    .select("*")
-    .eq("professional_id", pro.id)
-    .order("weekday")
-    .order("start_time");
-
-  const { data: blocks } = await supabase
-    .from("time_off")
-    .select("*")
-    .eq("professional_id", pro.id)
-    .order("start_date");
+  // Las tres lecturas dependen solo de pro.id y son independientes entre sí.
+  const [{ data: apptData }, { data: hours }, { data: blocks }] =
+    await Promise.all([
+      supabase
+        .from("appointments")
+        .select("*, professionals(name, specialty), profiles(full_name, email)")
+        .eq("professional_id", pro.id)
+        .order("starts_at", { ascending: true }),
+      supabase
+        .from("working_hours")
+        .select("*")
+        .eq("professional_id", pro.id)
+        .order("weekday")
+        .order("start_time"),
+      supabase
+        .from("time_off")
+        .select("*")
+        .eq("professional_id", pro.id)
+        .order("start_date"),
+    ]);
 
   const appointments = (apptData ?? []) as AppointmentWithRelations[];
   const workingHours = (hours ?? []) as WorkingHour[];

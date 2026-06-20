@@ -80,8 +80,7 @@ export function BookingFlow({
         setError(res.error);
         // Recargar slots por si el horario se ocupó
         if (date) {
-          const fresh = await getSlots(pro.id, date);
-          setSlots(fresh);
+          setSlots(await getSlots(pro.id, date));
           setSlot(null);
         }
       }

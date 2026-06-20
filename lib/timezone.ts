@@ -71,3 +71,16 @@ export function businessTimeLabel(d: Date): string {
     hour12: false,
   }).format(d);
 }
+
+/** Hora y minuto de un instante en la zona del negocio (para posicionar). */
+export function businessHourMinute(d: Date): { h: number; m: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: BUSINESS_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const h = Number(parts.find((p) => p.type === "hour")?.value);
+  const m = Number(parts.find((p) => p.type === "minute")?.value);
+  return { h: h === 24 ? 0 : h, m };
+}

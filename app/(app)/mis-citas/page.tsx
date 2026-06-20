@@ -4,28 +4,7 @@ import type { AppointmentWithProfessional } from "@/lib/types";
 import { CancelButton } from "./cancel-button";
 import { RescheduleButton } from "./reschedule-button";
 import { MisCitasView } from "./mis-citas-view";
-
-function fmt(iso: string) {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("es-MX", {
-      weekday: "short",
-      day: "numeric",
-      month: "long",
-    }),
-    time: d.toLocaleTimeString("es-MX", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }),
-  };
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  confirmed: "Confirmada",
-  cancelled: "Cancelada",
-  completed: "Completada",
-};
+import { fmtAppointment as fmt, STATUS_LABELS } from "@/lib/dates";
 
 export default async function MisCitasPage({
   searchParams,

@@ -1,24 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth-guards";
+import { slugify } from "@/lib/slug";
 import type { AppointmentStatus } from "@/lib/types";
-
-async function assertAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Sin sesión");
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  if (profile?.role !== "admin" && profile?.role !== "superadmin")
-    throw new Error("No autorizado");
-  return supabase;
-}
 
 /**
  * Vincula una ficha de profesional con una cuenta de doctor por correo.
@@ -26,7 +11,7 @@ async function assertAdmin() {
  * Si no existe -> guarda el login_email y se vinculará al registrarse.
  */
 export async function assignDoctor(professionalId: string, email: string) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const clean = email.trim().toLowerCase();
   if (!clean || !clean.includes("@")) {
     return { ok: false as const, error: "Correo inválido." };
@@ -68,16 +53,6 @@ export async function assignDoctor(professionalId: string, email: string) {
   return { ok: true as const, linked: Boolean(existing) };
 }
 
-/** Normaliza un texto a slug: minúsculas, sin acentos, solo a-z0-9 y guiones. */
-function slugify(v: string) {
-  return v
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 export type SlugResult =
   | { ok: true; slug: string }
   | { ok: false; error: string };
@@ -87,7 +62,7 @@ export async function updateSlug(
   professionalId: string,
   raw: string,
 ): Promise<SlugResult> {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const slug = slugify(raw);
 
   if (!slug) return { ok: false, error: "El slug no puede quedar vacío." };
@@ -119,7 +94,7 @@ export async function updateSlug(
 
 /** Desvincula la cuenta de doctor de una ficha y la regresa a cliente. */
 export async function unassignDoctor(professionalId: string) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
 
   const { data: prof } = await supabase
     .from("professionals")
@@ -156,7 +131,7 @@ export async function setAppointmentStatus(
   status: AppointmentStatus,
   reason?: string,
 ) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const patch: { status: AppointmentStatus; cancellation_reason?: string | null } =
     { status };
   if (status === "cancelled") {
@@ -167,7 +142,7 @@ export async function setAppointmentStatus(
 }
 
 export async function createProfessional(formData: FormData) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
   const specialty = String(formData.get("specialty") ?? "").trim();
   const bio = String(formData.get("bio") ?? "").trim();
@@ -186,14 +161,14 @@ export async function createProfessional(formData: FormData) {
 }
 
 export async function toggleProfessional(id: string, active: boolean) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   await supabase.from("professionals").update({ active }).eq("id", id);
   revalidatePath("/admin/profesionales");
   revalidatePath("/reservar");
 }
 
 export async function addWorkingHour(formData: FormData) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const professional_id = String(formData.get("professional_id") ?? "");
   const weekday = Number(formData.get("weekday"));
   const start_time = String(formData.get("start_time") ?? "");
@@ -221,14 +196,14 @@ export async function addWorkingHour(formData: FormData) {
 }
 
 export async function deleteWorkingHour(id: string) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   await supabase.from("working_hours").delete().eq("id", id);
   revalidatePath("/admin/profesionales");
   revalidatePath("/reservar");
 }
 
 export async function addTimeOff(formData: FormData) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   const professional_id = String(formData.get("professional_id") ?? "");
   const start_date = String(formData.get("start_date") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
@@ -248,7 +223,7 @@ export async function addTimeOff(formData: FormData) {
 }
 
 export async function deleteTimeOff(id: string) {
-  const supabase = await assertAdmin();
+  const { supabase } = await requireAdmin();
   await supabase.from("time_off").delete().eq("id", id);
   revalidatePath("/admin/profesionales");
   revalidatePath("/reservar");

@@ -5,19 +5,18 @@ import { BookingFlow, type ProfessionalWithDays } from "./booking-flow";
 export default async function ReservarPage() {
   const supabase = await createClient();
 
-  const { data: professionals } = await supabase
-    .from("professionals")
-    .select("*")
-    .eq("active", true)
-    .order("name");
-
-  const { data: workingHours } = await supabase
-    .from("working_hours")
-    .select("professional_id, weekday");
-
-  const { data: timeOff } = await supabase
-    .from("time_off")
-    .select("professional_id, start_date, end_date");
+  const [{ data: professionals }, { data: workingHours }, { data: timeOff }] =
+    await Promise.all([
+      supabase
+        .from("professionals")
+        .select("*")
+        .eq("active", true)
+        .order("name"),
+      supabase.from("working_hours").select("professional_id, weekday"),
+      supabase
+        .from("time_off")
+        .select("professional_id, start_date, end_date"),
+    ]);
 
   // Días laborables únicos por profesional (para deshabilitar en el calendario)
   const weekdayMap = new Map<string, Set<number>>();

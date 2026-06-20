@@ -1,40 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { requireDoctor } from "@/lib/auth-guards";
 import type { AppointmentStatus } from "@/lib/types";
-
-/** Valida que el usuario sea doctor y devuelve su id de profesional. */
-async function assertDoctor() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Sin sesión");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  if (profile?.role !== "doctor") throw new Error("No autorizado");
-
-  const { data: professional } = await supabase
-    .from("professionals")
-    .select("id")
-    .eq("profile_id", user.id)
-    .single();
-  if (!professional) throw new Error("Sin ficha de profesional vinculada");
-
-  return { supabase, professionalId: professional.id as string };
-}
 
 export async function setMyAppointmentStatus(
   id: string,
   status: AppointmentStatus,
   reason?: string,
 ) {
-  const { supabase, professionalId } = await assertDoctor();
+  const { supabase, professionalId } = await requireDoctor();
   const patch: { status: AppointmentStatus; cancellation_reason?: string | null } =
     { status };
   if (status === "cancelled") patch.cancellation_reason = reason?.trim() || null;
@@ -48,7 +23,7 @@ export async function setMyAppointmentStatus(
 }
 
 export async function addMyWorkingHour(formData: FormData) {
-  const { supabase, professionalId } = await assertDoctor();
+  const { supabase, professionalId } = await requireDoctor();
   const weekday = Number(formData.get("weekday"));
   const start_time = String(formData.get("start_time") ?? "");
   const end_time = String(formData.get("end_time") ?? "");
@@ -73,7 +48,7 @@ export async function addMyWorkingHour(formData: FormData) {
 }
 
 export async function deleteMyWorkingHour(id: string) {
-  const { supabase, professionalId } = await assertDoctor();
+  const { supabase, professionalId } = await requireDoctor();
   await supabase
     .from("working_hours")
     .delete()
@@ -84,7 +59,7 @@ export async function deleteMyWorkingHour(id: string) {
 }
 
 export async function addMyTimeOff(formData: FormData) {
-  const { supabase, professionalId } = await assertDoctor();
+  const { supabase, professionalId } = await requireDoctor();
   const start_date = String(formData.get("start_date") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
   const end_date = String(formData.get("end_date") ?? "") || start_date;
@@ -101,7 +76,7 @@ export async function addMyTimeOff(formData: FormData) {
 }
 
 export async function deleteMyTimeOff(id: string) {
-  const { supabase, professionalId } = await assertDoctor();
+  const { supabase, professionalId } = await requireDoctor();
   await supabase
     .from("time_off")
     .delete()

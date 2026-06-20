@@ -1,64 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth-guards";
 import type { Role } from "@/lib/types";
-
-async function getRole() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Sin sesión");
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  return { supabase, userId: user.id, role: profile?.role };
-}
-
-async function assertSuperadmin() {
-  const ctx = await getRole();
-  if (ctx.role !== "superadmin") throw new Error("No autorizado");
-  return ctx;
-}
-
-async function assertAdmin() {
-  const ctx = await getRole();
-  if (ctx.role !== "admin" && ctx.role !== "superadmin")
-    throw new Error("No autorizado");
-  return ctx;
-}
 
 export type RoleResult = { ok: true } | { ok: false; error: string };
 
 const ASSIGNABLE: Role[] = ["client", "doctor", "admin", "superadmin"];
-
-export async function setUserRole(
-  targetId: string,
-  role: Role,
-): Promise<RoleResult> {
-  if (!ASSIGNABLE.includes(role)) {
-    return { ok: false, error: "Rol inválido." };
-  }
-
-  const { supabase, userId } = await assertSuperadmin();
-
-  if (targetId === userId) {
-    return { ok: false, error: "No puedes cambiar tu propio rol." };
-  }
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({ role })
-    .eq("id", targetId);
-
-  if (error) return { ok: false, error: "No se pudo actualizar el rol." };
-
-  revalidatePath("/admin/usuarios");
-  return { ok: true };
-}
 
 /**
  * Pre-autoriza un usuario por correo. Si la cuenta aún no existe, se crea con
@@ -78,7 +26,7 @@ export async function inviteUser(
     return { ok: false, error: "Rol inválido." };
   }
 
-  const { supabase, role: myRole } = await assertAdmin();
+  const { supabase, role: myRole } = await requireAdmin();
 
   // Solo el superadmin puede asignar 'superadmin'. El admin puede agregar
   // clientes y admins.
@@ -126,7 +74,7 @@ export async function updateUser(
   fullName: string,
   role?: Role,
 ): Promise<RoleResult> {
-  const { supabase, userId, role: myRole } = await assertAdmin();
+  const { supabase, userId, role: myRole } = await requireAdmin();
 
   // Un admin no puede editar a un superadmin
   const { data: target } = await supabase
@@ -167,7 +115,7 @@ export async function updateUser(
 }
 
 export async function deleteInvite(email: string) {
-  const { supabase } = await assertAdmin();
+  const { supabase } = await requireAdmin();
   await supabase.from("user_invites").delete().eq("email", email);
   revalidatePath("/admin/usuarios");
 }

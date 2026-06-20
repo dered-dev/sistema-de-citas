@@ -19,7 +19,9 @@
       "Bash(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/auth/callback)",
       "Bash(git init *)",
       "Bash(git commit *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git rm *)",
+      "Bash(perl -0pi -e 's/\\\\bpreviewSlug\\\\\\(/slugify\\(/g' \"app/\\(app\\)/admin/profesionales/controls.tsx\")"
     ]
   }
 }

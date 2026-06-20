@@ -54,39 +54,38 @@ export async function getSlots(
 ): Promise<Slot[]> {
   const supabase = await createClient();
 
-  const { data: professional } = await supabase
-    .from("professionals")
-    .select("slot_minutes")
-    .eq("id", professionalId)
-    .single();
-
-  if (!professional) return [];
-
-  // Si el día está bloqueado (festivo/vacaciones), no hay slots.
-  const { data: timeOff } = await supabase
-    .from("time_off")
-    .select("start_date, end_date")
-    .eq("professional_id", professionalId);
-
-  if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) return [];
-
-  const { data: workingHours } = await supabase
-    .from("working_hours")
-    .select("*")
-    .eq("professional_id", professionalId);
-
   // Rango del día seleccionado (en la zona del negocio) para buscar citas.
   const [y, m, d] = dateStr.split("-").map(Number);
   const dayStart = businessWallToUtc(y, m, d, 0, 0);
   const dayEnd = new Date(businessWallToUtc(y, m, d + 1, 0, 0).getTime() - 1);
 
-  // Función SECURITY DEFINER: ve TODAS las horas ocupadas (no solo las propias),
-  // sin exponer datos personales. Necesaria porque RLS oculta citas ajenas.
-  const { data: booked } = await supabase.rpc("get_taken_slots", {
-    p_professional: professionalId,
-    p_from: dayStart.toISOString(),
-    p_to: dayEnd.toISOString(),
-  });
+  // Lecturas independientes en paralelo. get_taken_slots (SECURITY DEFINER) ve
+  // TODAS las horas ocupadas sin exponer datos personales.
+  const [
+    { data: professional },
+    { data: timeOff },
+    { data: workingHours },
+    { data: booked },
+  ] = await Promise.all([
+    supabase
+      .from("professionals")
+      .select("slot_minutes")
+      .eq("id", professionalId)
+      .single(),
+    supabase
+      .from("time_off")
+      .select("start_date, end_date")
+      .eq("professional_id", professionalId),
+    supabase.from("working_hours").select("*").eq("professional_id", professionalId),
+    supabase.rpc("get_taken_slots", {
+      p_professional: professionalId,
+      p_from: dayStart.toISOString(),
+      p_to: dayEnd.toISOString(),
+    }),
+  ]);
+
+  if (!professional) return [];
+  if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) return [];
 
   const bookedSet = new Set(
     ((booked ?? []) as string[]).map((iso) => new Date(iso).toISOString()),
@@ -112,30 +111,28 @@ export async function validateBookingSlot(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
 
-  const { data: professional } = await supabase
-    .from("professionals")
-    .select("slot_minutes, active")
-    .eq("id", professionalId)
-    .single();
+  const [{ data: professional }, { data: timeOff }, { data: workingHours }] =
+    await Promise.all([
+      supabase
+        .from("professionals")
+        .select("slot_minutes, active")
+        .eq("id", professionalId)
+        .single(),
+      supabase
+        .from("time_off")
+        .select("start_date, end_date")
+        .eq("professional_id", professionalId),
+      supabase.from("working_hours").select("*").eq("professional_id", professionalId),
+    ]);
 
   if (!professional || !professional.active) {
     return { ok: false, error: "Profesional no disponible." };
   }
 
   const dateStr = instantToBusinessDateStr(startISO);
-
-  const { data: timeOff } = await supabase
-    .from("time_off")
-    .select("start_date, end_date")
-    .eq("professional_id", professionalId);
   if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) {
     return { ok: false, error: "Ese día no está disponible. Elige otro." };
   }
-
-  const { data: workingHours } = await supabase
-    .from("working_hours")
-    .select("*")
-    .eq("professional_id", professionalId);
 
   // Reconstruye los slots reales del día y exige coincidencia exacta.
   const valid = generateSlots(

@@ -2,6 +2,18 @@
 
 import { useMemo, useState } from "react";
 import type { Appointment, Professional, Profile } from "@/lib/types";
+import {
+  WEEKDAYS_SHORT as DOW,
+  MONTHS,
+  STATUS_LABELS,
+  fmtDateLong,
+} from "@/lib/dates";
+import {
+  businessTimeLabel,
+  businessHourMinute,
+  instantToBusinessDateStr,
+} from "@/lib/timezone";
+import { SegmentedToggle } from "@/components/segmented-toggle";
 
 /** Cita con datos relacionados que necesita el calendario. */
 export type CalAppointment = Appointment & {
@@ -23,12 +35,6 @@ const PALETTE = [
 ];
 type Color = (typeof PALETTE)[number];
 
-const DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-const MONTHS = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-];
-
 const DAY_START_H = 7;
 const DAY_END_H = 21;
 const HOUR_PX = 48;
@@ -45,12 +51,13 @@ function addDays(d: Date, n: number) {
 function startOfWeek(d: Date) {
   return addDays(startOfDay(d), -d.getDay());
 }
+/** Hora "HH:MM" del instante, en la zona del negocio. */
 function hhmm(d: Date) {
-  return d.toLocaleTimeString("es-MX", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  return businessTimeLabel(d);
+}
+/** Día calendario (zona del negocio) al que pertenece un instante. */
+function apptDayKey(iso: string) {
+  return instantToBusinessDateStr(iso);
 }
 
 export function AppointmentCalendar({
@@ -88,7 +95,7 @@ export function AppointmentCalendar({
   const byDay = useMemo(() => {
     const m = new Map<string, CalAppointment[]>();
     for (const a of visible) {
-      const k = ymd(new Date(a.starts_at));
+      const k = apptDayKey(a.starts_at);
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(a);
     }
@@ -96,6 +103,14 @@ export function AppointmentCalendar({
       list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     return m;
   }, [visible]);
+
+  // Conteo de citas por profesional (para la leyenda), en una sola pasada.
+  const countByPro = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const a of appointments)
+      c.set(a.professional_id, (c.get(a.professional_id) ?? 0) + 1);
+    return c;
+  }, [appointments]);
 
   const selected = selectedId
     ? appointments.find((a) => a.id === selectedId) ?? null
@@ -135,9 +150,7 @@ export function AppointmentCalendar({
         <ul className="space-y-1">
           {professionals.map((p) => {
             const c = colorOf(p.id);
-            const count = appointments.filter(
-              (a) => a.professional_id === p.id,
-            ).length;
+            const count = countByPro.get(p.id) ?? 0;
             const active = activePro === p.id;
             return (
               <li key={p.id}>
@@ -199,27 +212,16 @@ export function AppointmentCalendar({
             </button>
           </div>
 
-          <div className="inline-flex gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]/60 p-1">
-            {(
-              [
-                ["month", "Mes"],
-                ["week", "Semana"],
-                ["day", "Día"],
-              ] as [Mode, string][]
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                onClick={() => changeMode(m)}
-                className={`rounded-lg px-3 py-1 text-sm font-medium transition ${
-                  mode === m
-                    ? "bg-[var(--color-surface-2)] text-[var(--color-text)]"
-                    : "text-[var(--color-muted)] hover:text-[var(--color-text)]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedToggle
+            size="sm"
+            value={mode}
+            onChange={changeMode}
+            options={[
+              { value: "month", label: "Mes" },
+              { value: "week", label: "Semana" },
+              { value: "day", label: "Día" },
+            ]}
+          />
         </div>
 
         {mode === "month" && (
@@ -378,10 +380,10 @@ function TimeGrid({
   let endH = DAY_END_H;
   for (const day of days) {
     for (const a of byDay.get(ymd(day)) ?? []) {
-      const s = new Date(a.starts_at);
-      const e = new Date(a.ends_at);
-      startH = Math.min(startH, s.getHours());
-      endH = Math.max(endH, e.getHours() + (e.getMinutes() > 0 ? 1 : 0));
+      const s = businessHourMinute(new Date(a.starts_at));
+      const e = businessHourMinute(new Date(a.ends_at));
+      startH = Math.min(startH, s.h);
+      endH = Math.max(endH, e.h + (e.m > 0 ? 1 : 0));
     }
   }
   startH = Math.max(0, startH);
@@ -446,10 +448,10 @@ function TimeGrid({
                 />
               ))}
               {events.map((a) => {
-                const s = new Date(a.starts_at);
-                const e = new Date(a.ends_at);
-                const startMin = s.getHours() * 60 + s.getMinutes();
-                const endMin = e.getHours() * 60 + e.getMinutes();
+                const s = businessHourMinute(new Date(a.starts_at));
+                const e = businessHourMinute(new Date(a.ends_at));
+                const startMin = s.h * 60 + s.m;
+                const endMin = e.h * 60 + e.m;
                 const top = ((startMin - startH * 60) / 60) * HOUR_PX;
                 const height = Math.max(((endMin - startMin) / 60) * HOUR_PX - 2, 20);
                 if (top < -HOUR_PX || top > bodyH) return null;
@@ -470,7 +472,8 @@ function TimeGrid({
                     } ${cancelled ? "text-[var(--color-faint)] line-through" : "text-[var(--color-text)]"}`}
                   >
                     <div className="font-medium">
-                      {hhmm(s)} {a.professionals?.name ?? "Cita"}
+                      {hhmm(new Date(a.starts_at))}{" "}
+                      {a.professionals?.name ?? "Cita"}
                     </div>
                   </button>
                 );
@@ -484,12 +487,6 @@ function TimeGrid({
 }
 
 /* ---------- Panel de detalle ---------- */
-const STATUS_LABELS: Record<string, string> = {
-  confirmed: "Confirmada",
-  completed: "Completada",
-  cancelled: "Cancelada",
-};
-
 function DetailPanel({
   a,
   color,
@@ -524,7 +521,7 @@ function DetailPanel({
           </button>
         </div>
         <div className="space-y-3 px-4 pb-4 text-sm">
-          <Row icon="📅" text={s.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} />
+          <Row icon="📅" text={fmtDateLong(a.starts_at)} />
           <Row icon="🕒" text={`${hhmm(s)} – ${hhmm(e)}`} />
           {showClient && (
             <Row icon="👤" text={a.profiles?.full_name || a.profiles?.email || "Cliente"} />

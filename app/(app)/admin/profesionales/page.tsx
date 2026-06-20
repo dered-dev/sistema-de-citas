@@ -10,16 +10,7 @@ import {
 } from "./controls";
 import { ShareLink } from "@/components/share-link";
 import { NewProfessionalButton } from "./new-professional";
-
-const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-function fmtDate(d: string) {
-  return new Date(d + "T00:00:00").toLocaleDateString("es-MX", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+import { WEEKDAYS_SHORT, fmtDateOnly as fmtDate } from "@/lib/dates";
 
 export default async function ProfesionalesPage() {
   const supabase = await createClient();

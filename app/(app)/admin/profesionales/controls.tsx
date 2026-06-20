@@ -10,15 +10,7 @@ import {
   unassignDoctor,
   updateSlug,
 } from "../actions";
-
-function previewSlug(v: string) {
-  return v
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+import { slugify } from "@/lib/slug";
 
 export function SlugEditor({
   professionalId,
@@ -32,7 +24,7 @@ export function SlugEditor({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
 
-  const preview = previewSlug(value);
+  const preview = slugify(value);
   const changed = preview !== currentSlug;
 
   function save() {

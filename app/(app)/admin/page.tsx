@@ -3,38 +3,15 @@ import type { AppointmentWithRelations, Professional } from "@/lib/types";
 import { AppointmentActions } from "./appointment-actions";
 import { FilterBar } from "./filter-bar";
 import { ReservasView } from "./reservas-view";
+import { fmtAppointment, STATUS_LABELS } from "@/lib/dates";
+import { instantToBusinessDateStr } from "@/lib/timezone";
 
-/** Fecha local "YYYY-MM-DD" de un instante. */
-function localDateStr(iso: string) {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function fmt(iso: string) {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("es-MX", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    }),
-    time: d.toLocaleTimeString("es-MX", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }),
-  };
-}
+const fmt = (iso: string) => fmtAppointment(iso, "short");
 
 const STATUS_STYLES: Record<string, string> = {
   confirmed: "text-[var(--color-accent-soft)]",
   completed: "text-[var(--color-success)]",
   cancelled: "text-[var(--color-danger)]",
-};
-const STATUS_LABELS: Record<string, string> = {
-  confirmed: "Confirmada",
-  completed: "Completada",
-  cancelled: "Cancelada",
 };
 
 export default async function AdminDashboard({
@@ -49,15 +26,13 @@ export default async function AdminDashboard({
   const { professional, date, status } = await searchParams;
   const supabase = await createClient();
 
-  const { data } = await supabase
-    .from("appointments")
-    .select("*, professionals(name, specialty), profiles(full_name, email)")
-    .order("starts_at", { ascending: false });
-
-  const { data: prosData } = await supabase
-    .from("professionals")
-    .select("id, name")
-    .order("name");
+  const [{ data }, { data: prosData }] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("*, professionals(name, specialty), profiles(full_name, email)")
+      .order("starts_at", { ascending: false }),
+    supabase.from("professionals").select("id, name").order("name"),
+  ]);
   const professionals = (prosData ?? []) as Pick<Professional, "id" | "name">[];
 
   const appointments = (data ?? []) as AppointmentWithRelations[];
@@ -83,7 +58,7 @@ export default async function AdminDashboard({
   const filtered = appointments.filter((a) => {
     if (professional && a.professional_id !== professional) return false;
     if (status && a.status !== status) return false;
-    if (date && localDateStr(a.starts_at) !== date) return false;
+    if (date && instantToBusinessDateStr(a.starts_at) !== date) return false;
     return true;
   });
   const hasFilters = Boolean(professional || date || status);
