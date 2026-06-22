@@ -10,7 +10,7 @@ completar y mueve el ítem a **Hecho** si quieres mantener el historial.
 
 ## 📣 Comunicación
 
-- [ ] **Notificaciones por correo** (confirmación / cancelación / reagendado) — `M` · Dep.: SMTP con dominio `geekvibes.mx` (DKIM/DMARC en Brevo)
+- [x] **Notificaciones por correo** (confirmación / cancelación / reagendado) — vía Gmail SMTP (`lib/email.ts` + `lib/emails/templates.ts`), envío con `after()`. Falta: probar en vivo el flujo completo.
 - [ ] **Recordatorio 24 h antes** de la cita — `M` · Dep.: cron/routine + correo o WhatsApp
 - [ ] **Botón "Agregar a calendario"** (.ics / Google Calendar) en la confirmación — `S`
 - [ ] **Compartir por WhatsApp** el link público del profesional — `S`

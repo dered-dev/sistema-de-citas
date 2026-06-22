@@ -15,6 +15,13 @@ export interface BuiltEmail {
   text: string;
 }
 
+/** Extrae un campo string de una relación de Supabase (objeto o arreglo). */
+export function relValue(rel: unknown, key: string): string | undefined {
+  const r = Array.isArray(rel) ? rel[0] : rel;
+  const v = (r as Record<string, unknown> | null | undefined)?.[key];
+  return typeof v === "string" ? v : undefined;
+}
+
 const ACCENT = "#7c5cff";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 

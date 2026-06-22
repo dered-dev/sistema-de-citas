@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateSlots, type Slot } from "@/lib/slots";
 import {
   businessWallToUtc,
   instantToBusinessDateStr,
 } from "@/lib/timezone";
+import { sendMail } from "@/lib/email";
+import { confirmationEmail, relValue } from "@/lib/emails/templates";
 import type { TimeOff, WorkingHour } from "@/lib/types";
 
 function isDateBlocked(
@@ -183,7 +186,7 @@ export async function createAppointment(
       ends_at: endISO,
       notes: notes.trim() || null,
     })
-    .select("id")
+    .select("id, professionals(name)")
     .single();
 
   if (error) {
@@ -192,6 +195,22 @@ export async function createAppointment(
       return { ok: false, error: "Ese horario acaba de ocuparse. Elige otro." };
     }
     return { ok: false, error: "No se pudo crear la cita. Inténtalo de nuevo." };
+  }
+
+  // Correo de confirmación al cliente (tras responder, sin frenar la reserva).
+  const proName = relValue(data.professionals, "name") ?? "el profesional";
+  if (user.email) {
+    after(() =>
+      sendMail({
+        to: user.email!,
+        ...confirmationEmail({
+          professionalName: proName,
+          startISO,
+          endISO,
+          notes: notes.trim() || null,
+        }),
+      }),
+    );
   }
 
   revalidatePath("/mis-citas");

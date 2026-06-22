@@ -1,8 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { validateBookingSlot } from "../reservar/actions";
+import { sendMail } from "@/lib/email";
+import {
+  cancellationEmail,
+  rescheduleEmail,
+  relValue,
+} from "@/lib/emails/templates";
 
 /** Cancela una cita del usuario actual (RLS garantiza que sea propia). */
 export async function cancelAppointment(id: string, reason?: string) {
@@ -13,16 +20,30 @@ export async function cancelAppointment(id: string, reason?: string) {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false as const, error: "Sin sesión." };
 
-  const { error } = await supabase
+  const cleanReason = reason?.trim() || null;
+  const { data, error } = await supabase
     .from("appointments")
-    .update({
-      status: "cancelled",
-      cancellation_reason: reason?.trim() || null,
-    })
+    .update({ status: "cancelled", cancellation_reason: cleanReason })
     .eq("id", id)
-    .eq("client_id", user.id);
+    .eq("client_id", user.id)
+    .select("starts_at, ends_at, professionals(name)")
+    .single();
 
   if (error) return { ok: false as const, error: "No se pudo cancelar." };
+
+  if (user.email && data) {
+    after(() =>
+      sendMail({
+        to: user.email!,
+        ...cancellationEmail({
+          professionalName: relValue(data.professionals, "name") ?? "el profesional",
+          startISO: data.starts_at,
+          endISO: data.ends_at,
+          reason: cleanReason,
+        }),
+      }),
+    );
+  }
 
   revalidatePath("/mis-citas");
   return { ok: true as const };
@@ -70,17 +91,32 @@ export async function rescheduleAppointment(
   );
   if (!check.ok) return check;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("appointments")
     .update({ starts_at: startISO, ends_at: endISO })
     .eq("id", id)
-    .eq("client_id", user.id);
+    .eq("client_id", user.id)
+    .select("professionals(name)")
+    .single();
 
   if (error) {
     if (error.code === "23505") {
       return { ok: false, error: "Ese horario acaba de ocuparse. Elige otro." };
     }
     return { ok: false, error: "No se pudo reagendar. Inténtalo de nuevo." };
+  }
+
+  if (user.email && data) {
+    after(() =>
+      sendMail({
+        to: user.email!,
+        ...rescheduleEmail({
+          professionalName: relValue(data.professionals, "name") ?? "el profesional",
+          startISO,
+          endISO,
+        }),
+      }),
+    );
   }
 
   revalidatePath("/mis-citas");

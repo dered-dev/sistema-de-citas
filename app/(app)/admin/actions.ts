@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth-guards";
 import { slugify } from "@/lib/slug";
+import { sendMail } from "@/lib/email";
+import { cancellationEmail, relValue } from "@/lib/emails/templates";
 import type { AppointmentStatus } from "@/lib/types";
 
 /**
@@ -132,12 +135,36 @@ export async function setAppointmentStatus(
   reason?: string,
 ) {
   const { supabase } = await requireAdmin();
+  const cleanReason = status === "cancelled" ? reason?.trim() || null : undefined;
   const patch: { status: AppointmentStatus; cancellation_reason?: string | null } =
     { status };
-  if (status === "cancelled") {
-    patch.cancellation_reason = reason?.trim() || null;
+  if (status === "cancelled") patch.cancellation_reason = cleanReason ?? null;
+
+  const { data } = await supabase
+    .from("appointments")
+    .update(patch)
+    .eq("id", id)
+    .select("starts_at, ends_at, profiles(email), professionals(name)")
+    .single();
+
+  // Avisa al cliente si se canceló.
+  if (status === "cancelled" && data) {
+    const clientEmail = relValue(data.profiles, "email");
+    if (clientEmail) {
+      after(() =>
+        sendMail({
+          to: clientEmail,
+          ...cancellationEmail({
+            professionalName: relValue(data.professionals, "name") ?? "el profesional",
+            startISO: data.starts_at,
+            endISO: data.ends_at,
+            reason: cleanReason ?? null,
+          }),
+        }),
+      );
+    }
   }
-  await supabase.from("appointments").update(patch).eq("id", id);
+
   revalidatePath("/admin");
 }
 
