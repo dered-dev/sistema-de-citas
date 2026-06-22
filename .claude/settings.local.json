@@ -22,7 +22,11 @@
       "Bash(git add *)",
       "Bash(git rm *)",
       "Bash(perl -0pi -e 's/\\\\bpreviewSlug\\\\\\(/slugify\\(/g' \"app/\\(app\\)/admin/profesionales/controls.tsx\")",
-      "Bash(node -e \"console.log\\('nodemailer', require\\('nodemailer/package.json'\\).version\\)\")"
+      "Bash(node -e \"console.log\\('nodemailer', require\\('nodemailer/package.json'\\).version\\)\")",
+      "Bash(curl -s http://localhost:3000/api/_emailcheck)",
+      "Bash(python3 -m json.tool)",
+      "Bash(curl -s http://localhost:3000/api/emailcheck)",
+      "Bash(curl -s -o /dev/null -w \"/api/emailcheck -> %{http_code}\\\\n\" http://localhost:3000/api/emailcheck)"
     ]
   }
 }
