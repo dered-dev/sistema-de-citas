@@ -21,7 +21,8 @@
       "Bash(git commit *)",
       "Bash(git add *)",
       "Bash(git rm *)",
-      "Bash(perl -0pi -e 's/\\\\bpreviewSlug\\\\\\(/slugify\\(/g' \"app/\\(app\\)/admin/profesionales/controls.tsx\")"
+      "Bash(perl -0pi -e 's/\\\\bpreviewSlug\\\\\\(/slugify\\(/g' \"app/\\(app\\)/admin/profesionales/controls.tsx\")",
+      "Bash(node -e \"console.log\\('nodemailer', require\\('nodemailer/package.json'\\).version\\)\")"
     ]
   }
 }
