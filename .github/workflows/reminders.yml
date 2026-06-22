@@ -1,0 +1,28 @@
+# Disparador GRATIS de recordatorios 24h (GitHub Actions).
+# Llama al endpoint /api/cron/reminders cada hora.
+#
+# Requisitos:
+#  1) La app debe estar DESPLEGADA y accesible públicamente (ej. Vercel).
+#     (Con localhost no sirve; GitHub no puede alcanzar tu máquina.)
+#  2) En el repo de GitHub -> Settings -> Secrets and variables -> Actions,
+#     crea estos secrets:
+#       - APP_URL      = https://tu-dominio.com   (sin slash final)
+#       - CRON_SECRET  = el mismo valor que pusiste en .env.local
+#
+# También puedes dispararlo manualmente desde la pestaña Actions ("Run workflow").
+
+name: Recordatorios de citas
+
+on:
+  schedule:
+    - cron: "0 * * * *" # cada hora, en punto (UTC)
+  workflow_dispatch: {}
+
+jobs:
+  enviar-recordatorios:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Llamar al endpoint
+        run: |
+          curl -fsS -X GET "${{ secrets.APP_URL }}/api/cron/reminders" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

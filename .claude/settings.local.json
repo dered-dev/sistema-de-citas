@@ -26,7 +26,10 @@
       "Bash(curl -s http://localhost:3000/api/_emailcheck)",
       "Bash(python3 -m json.tool)",
       "Bash(curl -s http://localhost:3000/api/emailcheck)",
-      "Bash(curl -s -o /dev/null -w \"/api/emailcheck -> %{http_code}\\\\n\" http://localhost:3000/api/emailcheck)"
+      "Bash(curl -s -o /dev/null -w \"/api/emailcheck -> %{http_code}\\\\n\" http://localhost:3000/api/emailcheck)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/api/cron/reminders)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" \"http://localhost:3000/api/cron/reminders?key=incorrecto\")",
+      "Bash(curl -s http://localhost:3000/api/cron/reminders)"
     ]
   }
 }

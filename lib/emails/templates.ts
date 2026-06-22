@@ -132,6 +132,31 @@ export function cancellationEmail(d: ApptEmailData): BuiltEmail {
   };
 }
 
+export function reminderEmail(d: ApptEmailData): BuiltEmail {
+  const date = fmtDateLong(d.startISO);
+  const time = timeRange(d.startISO, d.endISO);
+  return {
+    subject: `Recordatorio: tu cita es pronto — ${date}`,
+    html: layout({
+      heading: "Te recordamos tu cita",
+      accent: "#f59e0b",
+      introHtml: `Tu cita con <strong>${d.professionalName}</strong> es dentro de las próximas 24 horas. ¡Te esperamos!`,
+      rows: [
+        { label: "Profesional", value: d.professionalName },
+        { label: "Fecha", value: date },
+        { label: "Hora", value: time },
+      ],
+    }),
+    text: plain([
+      "Te recordamos tu cita.",
+      `Profesional: ${d.professionalName}`,
+      `Fecha: ${date}`,
+      `Hora: ${time}`,
+      `Ver mis citas: ${SITE_URL}/mis-citas`,
+    ]),
+  };
+}
+
 export function rescheduleEmail(d: ApptEmailData): BuiltEmail {
   const date = fmtDateLong(d.startISO);
   const time = timeRange(d.startISO, d.endISO);

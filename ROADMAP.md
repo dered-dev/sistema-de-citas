@@ -11,7 +11,7 @@ completar y mueve el ítem a **Hecho** si quieres mantener el historial.
 ## 📣 Comunicación
 
 - [x] **Notificaciones por correo** (confirmación / cancelación / reagendado) — vía Gmail SMTP (`lib/email.ts` + `lib/emails/templates.ts`), envío con `after()`. Falta: probar en vivo el flujo completo.
-- [ ] **Recordatorio 24 h antes** de la cita — `M` · Dep.: cron/routine + correo o WhatsApp
+- [x] **Recordatorio 24 h antes** — endpoint `/api/cron/reminders` (protegido por `CRON_SECRET`, usa service_role) + workflow de GitHub Actions. Falta config: `CRON_SECRET` + `SUPABASE_SERVICE_ROLE_KEY` en env, correr `reminders.sql`, y conectar el disparador en producción.
 - [ ] **Botón "Agregar a calendario"** (.ics / Google Calendar) en la confirmación — `S`
 - [ ] **Compartir por WhatsApp** el link público del profesional — `S`
 
