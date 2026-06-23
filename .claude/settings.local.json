@@ -29,7 +29,9 @@
       "Bash(curl -s -o /dev/null -w \"/api/emailcheck -> %{http_code}\\\\n\" http://localhost:3000/api/emailcheck)",
       "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/api/cron/reminders)",
       "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" \"http://localhost:3000/api/cron/reminders?key=incorrecto\")",
-      "Bash(curl -s http://localhost:3000/api/cron/reminders)"
+      "Bash(curl -s http://localhost:3000/api/cron/reminders)",
+      "Bash(curl -s -o /dev/null -w \"webpack-hmr -> HTTP %{http_code}\\\\n\" -H \"Origin: http://127.0.0.1:3000\" \"http://localhost:3000/_next/webpack-hmr\")",
+      "Bash(curl -s -o /dev/null -w \"webpack-hmr \\(turbopack-hmr fallback\\) probe done\\\\n\" \"http://localhost:3000/_next/webpack-hmr\")"
     ]
   }
 }

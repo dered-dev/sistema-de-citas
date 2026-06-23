@@ -8,6 +8,32 @@ import { createClient } from "@/lib/supabase/client";
 type Tab = "password" | "magic";
 type Mode = "signin" | "signup";
 
+/** Traduce los errores comunes de Supabase Auth a mensajes claros en español. */
+function authErrorEs(err: { message?: string; code?: string }): string {
+  const m = (err.message || "").toLowerCase();
+  const c = err.code || "";
+  if (c === "user_already_exists" || m.includes("already registered"))
+    return "Ese correo ya está registrado. Inicia sesión.";
+  if (c === "invalid_credentials" || m.includes("invalid login"))
+    return "Correo o contraseña incorrectos.";
+  if (m.includes("email not confirmed"))
+    return "Tu correo aún no está confirmado. Revisa tu bandeja o usa el enlace mágico.";
+  if (c === "weak_password" || (m.includes("at least") && m.includes("character")))
+    return "La contraseña debe tener al menos 6 caracteres.";
+  if (m.includes("rate limit"))
+    return "Demasiados intentos. Espera un momento e inténtalo de nuevo.";
+  if (m.includes("signups not allowed"))
+    return "El registro está deshabilitado por ahora.";
+  return "No se pudo completar. Inténtalo de nuevo.";
+}
+
+function isAlreadyRegistered(err: { message?: string; code?: string }): boolean {
+  return (
+    err.code === "user_already_exists" ||
+    (err.message || "").toLowerCase().includes("already registered")
+  );
+}
+
 function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next") ?? "/reservar";
@@ -37,15 +63,20 @@ function LoginForm() {
 
     if (error) {
       setStatus("error");
-      setMessage(error.message);
+      setMessage(authErrorEs(error));
+      // Si el correo ya existe al registrarse, cambia a "Iniciar sesión"
+      // dejando el correo/contraseña escritos.
+      if (mode === "signup" && isAlreadyRegistered(error)) {
+        setMode("signin");
+      }
       return;
     }
 
-    // Si el registro requiere confirmación por correo, no habrá sesión.
+    // Sin sesión tras registrarse = el proyecto exige confirmar el correo.
     if (mode === "signup" && !data.session) {
       setStatus("error");
       setMessage(
-        "Tu proyecto exige confirmar el correo. Desactiva 'Confirm email' en Supabase (Authentication → Providers → Email) para entrar sin correo.",
+        "Te enviamos un correo para confirmar tu cuenta. Ábrelo para activar tu acceso.",
       );
       return;
     }
@@ -70,7 +101,7 @@ function LoginForm() {
 
     if (error) {
       setStatus("error");
-      setMessage(error.message);
+      setMessage(authErrorEs(error));
     } else {
       setStatus("sent");
     }
@@ -103,6 +134,7 @@ function LoginForm() {
               en este dispositivo para iniciar sesión.
             </p>
             <button
+              type="button"
               onClick={() => setStatus("idle")}
               className="btn-ghost mt-6 w-full"
             >
@@ -121,6 +153,7 @@ function LoginForm() {
               ).map(([key, label]) => (
                 <button
                   key={key}
+                  type="button"
                   onClick={() => {
                     setTab(key);
                     setStatus("idle");
@@ -201,6 +234,7 @@ function LoginForm() {
                 <p className="mt-4 text-center text-sm text-[var(--color-muted)]">
                   {mode === "signin" ? "¿No tienes cuenta?" : "¿Ya tienes cuenta?"}{" "}
                   <button
+                    type="button"
                     onClick={() => {
                       setMode(mode === "signin" ? "signup" : "signin");
                       setStatus("idle");
