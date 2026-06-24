@@ -11,6 +11,7 @@ import {
   doctorCancelNoticeEmail,
   relValue,
 } from "@/lib/emails/templates";
+import { canClientModify, CANCEL_CUTOFF_HOURS } from "@/lib/config";
 
 /** Cancela una cita del usuario actual (RLS garantiza que sea propia). */
 export async function cancelAppointment(id: string, reason?: string) {
@@ -20,6 +21,21 @@ export async function cancelAppointment(id: string, reason?: string) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false as const, error: "Sin sesión." };
+
+  // Respeta la antelación mínima de cancelación.
+  const { data: appt } = await supabase
+    .from("appointments")
+    .select("starts_at")
+    .eq("id", id)
+    .eq("client_id", user.id)
+    .single();
+  if (!appt) return { ok: false as const, error: "Cita no encontrada." };
+  if (!canClientModify(appt.starts_at)) {
+    return {
+      ok: false as const,
+      error: `No puedes cancelar con menos de ${CANCEL_CUTOFF_HOURS} h de anticipación. Contacta al consultorio.`,
+    };
+  }
 
   const cleanReason = reason?.trim() || null;
   const { data, error } = await supabase
@@ -96,7 +112,7 @@ export async function rescheduleAppointment(
   // Recupera la cita (RLS garantiza que sea del usuario)
   const { data: appt } = await supabase
     .from("appointments")
-    .select("professional_id, status")
+    .select("professional_id, status, starts_at")
     .eq("id", id)
     .eq("client_id", user.id)
     .single();
@@ -104,6 +120,12 @@ export async function rescheduleAppointment(
   if (!appt) return { ok: false, error: "Cita no encontrada." };
   if (appt.status !== "confirmed") {
     return { ok: false, error: "Solo puedes reagendar citas confirmadas." };
+  }
+  if (!canClientModify(appt.starts_at)) {
+    return {
+      ok: false,
+      error: `No puedes reagendar con menos de ${CANCEL_CUTOFF_HOURS} h de anticipación. Contacta al consultorio.`,
+    };
   }
 
   // Valida en el servidor: profesional activo, día no bloqueado, horario real.

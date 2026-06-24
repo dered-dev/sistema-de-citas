@@ -6,6 +6,7 @@ import { RescheduleButton } from "./reschedule-button";
 import { MisCitasView } from "./mis-citas-view";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { fmtAppointment as fmt, STATUS_LABELS } from "@/lib/dates";
+import { canClientModify, CANCEL_CUTOFF_HOURS } from "@/lib/config";
 
 export default async function MisCitasPage({
   searchParams,
@@ -96,14 +97,21 @@ export default async function MisCitasPage({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <RescheduleButton
-                      id={a.id}
-                      professionalId={a.professional_id}
-                      professionalName={a.professionals?.name ?? "el profesional"}
-                    />
-                    <CancelButton id={a.id} />
-                  </div>
+                  {canClientModify(a.starts_at) ? (
+                    <div className="flex items-center gap-2">
+                      <RescheduleButton
+                        id={a.id}
+                        professionalId={a.professional_id}
+                        professionalName={a.professionals?.name ?? "el profesional"}
+                      />
+                      <CancelButton id={a.id} />
+                    </div>
+                  ) : (
+                    <span className="max-w-[12rem] text-right text-xs text-[var(--color-faint)]">
+                      No se puede cambiar con menos de {CANCEL_CUTOFF_HOURS} h de
+                      anticipación.
+                    </span>
+                  )}
                 </li>
               );
             })}

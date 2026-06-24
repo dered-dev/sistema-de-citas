@@ -35,7 +35,9 @@
       "Bash(grep \"^CRON_SECRET=\" .env.local)",
       "Bash(curl -s -o /dev/null -w '%{http_code}' \"http://localhost:3000/api/sendtest?key=x\")",
       "Bash(echo \"ruta de prueba eliminada -> $\\(curl -s -o /dev/null -w '%{http_code}' \"http://localhost:3000/api/sendtest?key=x\"\\) \\(404 esperado\\)\")",
-      "Bash(perl -0pi -e 's/profiles\\\\\\(full_name, email\\\\\\)/profiles\\(full_name, email, phone\\)/g' \"app/\\(app\\)/admin/page.tsx\" \"app/\\(app\\)/mi-agenda/page.tsx\")"
+      "Bash(perl -0pi -e 's/profiles\\\\\\(full_name, email\\\\\\)/profiles\\(full_name, email, phone\\)/g' \"app/\\(app\\)/admin/page.tsx\" \"app/\\(app\\)/mi-agenda/page.tsx\")",
+      "Bash(cat)",
+      "Bash(node /tmp/cutoff.mjs)"
     ]
   }
 }
