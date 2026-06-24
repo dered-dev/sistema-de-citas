@@ -140,6 +140,17 @@ lib/  slots.ts  types.ts  supabase/
   **contraseña** con **"Confirm email" DESACTIVADO** en Supabase
   (Authentication → Providers → Email).
 - Redirect URLs en Supabase deben incluir `http://localhost:3000/**`.
+- **Recuperación de contraseña** (`/recuperar` → correo → `/auth/nueva-contrasena`):
+  usa el flujo **`token_hash`** vía `/auth/confirm` (NO PKCE/`/auth/callback`, que
+  falla porque el correo se abre sin el `code_verifier`). Requiere que la plantilla
+  **"Reset Password"** en Supabase apunte a:
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/auth/nueva-contrasena`
+  (no `{{ .ConfirmationURL }}`). `/auth/nueva-contrasena` valida la sesión de
+  recuperación en el servidor y cambia la clave con una server action.
+- El correo de auth lo envía **Supabase**, no nodemailer. Si falla con
+  "Error sending recovery email" (HTTP 500), configura **SMTP propio** en Supabase
+  (Authentication → Settings → SMTP) con las credenciales de Gmail (`smtp.gmail.com`,
+  puerto 465, `GMAIL_USER` + `GMAIL_APP_PASSWORD`). Eso arregla reset y magic link.
 
 ## Variables de entorno (`.env.local`)
 

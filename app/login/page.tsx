@@ -231,6 +231,17 @@ function LoginForm() {
                   </button>
                 </form>
 
+                {mode === "signin" && (
+                  <p className="mt-3 text-center text-sm">
+                    <Link
+                      href="/recuperar"
+                      className="text-[var(--color-muted)] hover:text-[var(--color-text)] hover:underline"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </Link>
+                  </p>
+                )}
+
                 <p className="mt-4 text-center text-sm text-[var(--color-muted)]">
                   {mode === "signin" ? "¿No tienes cuenta?" : "¿Ya tienes cuenta?"}{" "}
                   <button
