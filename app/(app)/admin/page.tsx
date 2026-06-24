@@ -29,7 +29,9 @@ export default async function AdminDashboard({
   const [{ data }, { data: prosData }] = await Promise.all([
     supabase
       .from("appointments")
-      .select("*, professionals(name, specialty), profiles(full_name, email, phone)")
+      .select(
+        "*, professionals(name, specialty), profiles(full_name, email, phone), services(name, price)",
+      )
       .order("starts_at", { ascending: false }),
     supabase.from("professionals").select("id, name").order("name"),
   ]);

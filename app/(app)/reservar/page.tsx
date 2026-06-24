@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Professional, TimeOff, WorkingHour } from "@/lib/types";
+import type {
+  Professional,
+  Service,
+  TimeOff,
+  WorkingHour,
+} from "@/lib/types";
 import { BookingFlow, type ProfessionalWithDays } from "./booking-flow";
 
 export default async function ReservarPage() {
@@ -13,11 +18,17 @@ export default async function ReservarPage() {
     { data: professionals },
     { data: workingHours },
     { data: timeOff },
+    { data: servicesData },
     { data: me },
   ] = await Promise.all([
     supabase.from("professionals").select("*").eq("active", true).order("name"),
     supabase.from("working_hours").select("professional_id, weekday"),
     supabase.from("time_off").select("professional_id, start_date, end_date"),
+    supabase
+      .from("services")
+      .select("*")
+      .eq("active", true)
+      .order("created_at"),
     user
       ? supabase.from("profiles").select("phone").eq("id", user.id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -46,12 +57,19 @@ export default async function ReservarPage() {
       .push({ start: t.start_date, end: t.end_date });
   }
 
+  const serviceMap = new Map<string, Service[]>();
+  for (const s of (servicesData ?? []) as Service[]) {
+    if (!serviceMap.has(s.professional_id)) serviceMap.set(s.professional_id, []);
+    serviceMap.get(s.professional_id)!.push(s);
+  }
+
   const enriched: ProfessionalWithDays[] = (
     (professionals ?? []) as Professional[]
   ).map((p) => ({
     ...p,
     weekdays: Array.from(weekdayMap.get(p.id) ?? []),
     blocked: blockMap.get(p.id) ?? [],
+    services: serviceMap.get(p.id) ?? [],
   }));
 
   return (

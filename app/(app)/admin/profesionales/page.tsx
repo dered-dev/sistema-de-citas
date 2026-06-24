@@ -1,43 +1,44 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Professional, TimeOff, WorkingHour } from "@/lib/types";
+import type {
+  Professional,
+  Service,
+  TimeOff,
+  WorkingHour,
+} from "@/lib/types";
 import {
   addWorkingHour,
   addTimeOff,
+  addService,
   updateProfessionalSettings,
 } from "../actions";
 import {
   ToggleActive,
   DeleteWorkingHour,
   DeleteTimeOff,
+  DeleteService,
   DoctorAssign,
   SlugEditor,
 } from "./controls";
 import { ShareLink } from "@/components/share-link";
 import { NewProfessionalButton } from "./new-professional";
 import { WEEKDAYS_SHORT, fmtDateOnly as fmtDate } from "@/lib/dates";
+import { fmtPrice } from "@/lib/money";
 
 export default async function ProfesionalesPage() {
   const supabase = await createClient();
 
-  const { data: pros } = await supabase
-    .from("professionals")
-    .select("*")
-    .order("created_at");
-
-  const { data: hours } = await supabase
-    .from("working_hours")
-    .select("*")
-    .order("weekday")
-    .order("start_time");
-
-  const { data: blocks } = await supabase
-    .from("time_off")
-    .select("*")
-    .order("start_date");
+  const [{ data: pros }, { data: hours }, { data: blocks }, { data: svcs }] =
+    await Promise.all([
+      supabase.from("professionals").select("*").order("created_at"),
+      supabase.from("working_hours").select("*").order("weekday").order("start_time"),
+      supabase.from("time_off").select("*").order("start_date"),
+      supabase.from("services").select("*").order("created_at"),
+    ]);
 
   const professionals = (pros ?? []) as Professional[];
   const workingHours = (hours ?? []) as WorkingHour[];
   const timeOff = (blocks ?? []) as TimeOff[];
+  const services = (svcs ?? []) as Service[];
 
   return (
     <div>
@@ -60,6 +61,7 @@ export default async function ProfesionalesPage() {
         {professionals.map((p) => {
           const phs = workingHours.filter((w) => w.professional_id === p.id);
           const pbs = timeOff.filter((t) => t.professional_id === p.id);
+          const psvc = services.filter((s) => s.professional_id === p.id);
           return (
             <div key={p.id} className="card p-5">
               <div className="flex items-start justify-between gap-4">
@@ -121,6 +123,73 @@ export default async function ProfesionalesPage() {
                     />
                   </div>
                   <button className="btn-ghost py-2">Guardar</button>
+                </form>
+              </div>
+
+              {/* Servicios */}
+              <div className="mt-4 border-t border-[var(--color-border-soft)] pt-4">
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+                  Servicios
+                </p>
+                {psvc.length === 0 ? (
+                  <p className="text-sm text-[var(--color-faint)]">
+                    Sin servicios. Sin ellos se reserva con la duración por
+                    defecto.
+                  </p>
+                ) : (
+                  <ul className="flex flex-wrap gap-2">
+                    {psvc.map((s) => (
+                      <li
+                        key={s.id}
+                        className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-soft)] px-3 py-1.5 text-xs"
+                      >
+                        <span className="font-medium">{s.name}</span>
+                        <span className="text-[var(--color-muted)]">
+                          {s.duration_minutes} min · {fmtPrice(s.price)}
+                        </span>
+                        <DeleteService id={s.id} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form
+                  action={addService}
+                  className="mt-3 flex flex-wrap items-end gap-2"
+                >
+                  <input type="hidden" name="professional_id" value={p.id} />
+                  <div className="min-w-[8rem] flex-1">
+                    <label className="label">Servicio</label>
+                    <input
+                      name="name"
+                      required
+                      placeholder="Consulta general"
+                      className="input py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Min</label>
+                    <input
+                      type="number"
+                      name="duration_minutes"
+                      defaultValue={p.slot_minutes}
+                      min={5}
+                      max={240}
+                      step={5}
+                      className="input w-20 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Precio</label>
+                    <input
+                      type="number"
+                      name="price"
+                      min={0}
+                      step="0.01"
+                      placeholder="—"
+                      className="input w-24 py-2"
+                    />
+                  </div>
+                  <button className="btn-ghost py-2">+ Agregar</button>
                 </form>
               </div>
 

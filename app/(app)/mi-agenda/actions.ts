@@ -110,3 +110,33 @@ export async function deleteMyTimeOff(id: string) {
   revalidatePath("/mi-agenda");
   revalidatePath("/reservar");
 }
+
+export async function addMyService(formData: FormData) {
+  const { supabase, professionalId } = await requireDoctor();
+  const name = String(formData.get("name") ?? "").trim();
+  const duration = Number(formData.get("duration_minutes"));
+  const priceRaw = String(formData.get("price") ?? "").trim();
+  const price = priceRaw === "" ? null : Number(priceRaw);
+  if (!name || !Number.isFinite(duration) || duration < 5 || duration > 240)
+    return;
+
+  await supabase.from("services").insert({
+    professional_id: professionalId,
+    name,
+    duration_minutes: duration,
+    price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
+  });
+  revalidatePath("/mi-agenda");
+  revalidatePath("/reservar");
+}
+
+export async function deleteMyService(id: string) {
+  const { supabase, professionalId } = await requireDoctor();
+  await supabase
+    .from("services")
+    .delete()
+    .eq("id", id)
+    .eq("professional_id", professionalId);
+  revalidatePath("/mi-agenda");
+  revalidatePath("/reservar");
+}

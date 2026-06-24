@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { Calendar } from "@/components/calendar";
 import { Modal } from "@/components/modal";
 import { WEEKDAYS_SHORT } from "@/lib/dates";
-import type { Professional } from "@/lib/types";
+import { fmtPrice } from "@/lib/money";
+import type { Professional, Service } from "@/lib/types";
 import type { Slot } from "@/lib/slots";
 import { getSlots, createAppointment } from "./actions";
 
 export interface ProfessionalWithDays extends Professional {
   weekdays: number[];
   blocked: { start: string; end: string }[];
+  services: Service[];
 }
 
 function formatDateLabel(dateStr: string) {
@@ -41,6 +43,7 @@ export function BookingFlow({
 }) {
   const router = useRouter();
   const [pro, setPro] = useState<ProfessionalWithDays | null>(null);
+  const [service, setService] = useState<Service | null>(null);
   const [date, setDate] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
@@ -53,6 +56,16 @@ export function BookingFlow({
 
   function selectPro(p: ProfessionalWithDays) {
     setPro(p);
+    // Si solo tiene un servicio, lo elige automáticamente.
+    setService(p.services.length === 1 ? p.services[0] : null);
+    setDate(null);
+    setSlots(null);
+    setSlot(null);
+    setError("");
+  }
+
+  function selectService(s: Service) {
+    setService(s);
     setDate(null);
     setSlots(null);
     setSlot(null);
@@ -65,7 +78,7 @@ export function BookingFlow({
     setSlot(null);
     setError("");
     startSlots(async () => {
-      const result = await getSlots(pro.id, d);
+      const result = await getSlots(pro.id, d, service?.id);
       setSlots(result);
     });
   }
@@ -80,6 +93,7 @@ export function BookingFlow({
         slot.endISO,
         notes,
         phone,
+        service?.id,
       );
       if (res.ok) {
         router.push("/mis-citas?nueva=1");
@@ -87,7 +101,7 @@ export function BookingFlow({
         setError(res.error);
         // Recargar slots por si el horario se ocupó
         if (date) {
-          setSlots(await getSlots(pro.id, date));
+          setSlots(await getSlots(pro.id, date, service?.id));
           setSlot(null);
         }
       }
@@ -101,7 +115,7 @@ export function BookingFlow({
       <div className="space-y-6">
         <section>
           <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            1 · Profesional
+            Profesional
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {professionals.map((p) => {
@@ -144,10 +158,40 @@ export function BookingFlow({
           </div>
         </section>
 
-        {pro && (
+        {pro && pro.services.length > 0 && (
           <section>
             <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
-              2 · Fecha
+              Servicio
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {pro.services.map((s) => {
+                const active = service?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => selectService(s)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      active
+                        ? "border-[var(--color-accent)] bg-[var(--color-surface-2)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface)]/60 hover:border-[var(--color-accent)]/50"
+                    }`}
+                  >
+                    <span className="block font-medium">{s.name}</span>
+                    <span className="block text-xs text-[var(--color-muted)]">
+                      {s.duration_minutes} min · {fmtPrice(s.price)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {pro && (pro.services.length === 0 || service) && (
+          <section>
+            <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+              Fecha
             </h2>
             <Calendar
               value={date}
@@ -163,7 +207,7 @@ export function BookingFlow({
       <div className="space-y-6">
         <section className="card min-h-[20rem] p-6">
           <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            3 · Horario
+            Horario
           </h2>
 
           {!pro && (
@@ -231,11 +275,17 @@ export function BookingFlow({
         {slot && pro && date && (
           <section className="card p-6">
             <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
-              4 · Confirmar
+              Confirmar
             </h2>
 
             <dl className="space-y-2 text-sm">
               <Row label="Profesional" value={pro.name} />
+              {service && (
+                <Row
+                  label="Servicio"
+                  value={`${service.name} · ${fmtPrice(service.price)}`}
+                />
+              )}
               <Row label="Fecha" value={formatDateLabel(date)} capitalize />
               <Row label="Hora" value={`${slot.label} h`} />
             </dl>

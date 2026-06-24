@@ -23,15 +23,20 @@ function parseTime(t: string): { h: number; m: number } {
  * @param dateStr      Fecha "YYYY-MM-DD" seleccionada
  * @param workingHours Horarios de trabajo del profesional (todos los días)
  * @param slotMinutes  Duración de cada cita en minutos
- * @param bookedStarts  Set de ISO strings de citas ya reservadas (inicio)
+ * @param bookedRanges  Rangos ocupados {start, end} en ms (citas no canceladas)
  * @param now           Fecha/hora actual (para descartar slots pasados)
  * @param bufferMinutes Descanso obligatorio entre citas (bloquea slots cercanos)
  */
+export interface BookedRange {
+  start: number;
+  end: number;
+}
+
 export function generateSlots(
   dateStr: string,
   workingHours: WorkingHour[],
   slotMinutes: number,
-  bookedStarts: Set<string>,
+  bookedRanges: BookedRange[],
   now: Date = new Date(),
   bufferMinutes: number = 0,
 ): Slot[] {
@@ -45,7 +50,6 @@ export function generateSlots(
 
   const slotMs = slotMinutes * 60000;
   const bufMs = bufferMinutes * 60000;
-  const bookedMs = [...bookedStarts].map((iso) => new Date(iso).getTime());
 
   const slots: Slot[] = [];
 
@@ -64,9 +68,9 @@ export function generateSlots(
 
       const isPast = startMs <= now.getTime();
       // Ocupado si choca con una cita reservada considerando el descanso:
-      // dos citas [bs,be] y [cs,ce] colisionan si el hueco entre ellas < buffer.
-      const taken = bookedMs.some(
-        (bs) => startMs < bs + slotMs + bufMs && bs < endMs + bufMs,
+      // [cs,ce] y [bs,be] colisionan si el hueco entre ellas < buffer.
+      const taken = bookedRanges.some(
+        (b) => startMs < b.end + bufMs && b.start < endMs + bufMs,
       );
 
       // Los pasados se ocultan; los ocupados se muestran atenuados.

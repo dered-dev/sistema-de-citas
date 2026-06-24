@@ -213,6 +213,45 @@ export async function updateProfessionalSettings(formData: FormData) {
   revalidatePath("/reservar");
 }
 
+/** Lee nombre/duración/precio de un FormData de servicio. */
+function parseService(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim();
+  const duration = Number(formData.get("duration_minutes"));
+  const priceRaw = String(formData.get("price") ?? "").trim();
+  const price = priceRaw === "" ? null : Number(priceRaw);
+  return { name, duration, price };
+}
+
+export async function addService(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const professional_id = String(formData.get("professional_id") ?? "");
+  const { name, duration, price } = parseService(formData);
+  if (
+    !professional_id ||
+    !name ||
+    !Number.isFinite(duration) ||
+    duration < 5 ||
+    duration > 240
+  )
+    return;
+
+  await supabase.from("services").insert({
+    professional_id,
+    name,
+    duration_minutes: duration,
+    price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
+  });
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
+export async function deleteService(id: string) {
+  const { supabase } = await requireAdmin();
+  await supabase.from("services").delete().eq("id", id);
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
 export async function toggleProfessional(id: string, active: boolean) {
   const { supabase } = await requireAdmin();
   await supabase.from("professionals").update({ active }).eq("id", id);

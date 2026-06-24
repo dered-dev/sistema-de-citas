@@ -6,7 +6,12 @@ import { RescheduleButton } from "./reschedule-button";
 import { MisCitasView } from "./mis-citas-view";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { fmtAppointment as fmt, STATUS_LABELS } from "@/lib/dates";
+import { fmtPrice } from "@/lib/money";
 import { canClientModify, CANCEL_CUTOFF_HOURS } from "@/lib/config";
+
+type MyAppt = AppointmentWithProfessional & {
+  services?: { name: string; price: number | null } | null;
+};
 
 export default async function MisCitasPage({
   searchParams,
@@ -18,10 +23,10 @@ export default async function MisCitasPage({
 
   const { data } = await supabase
     .from("appointments")
-    .select("*, professionals(name, specialty)")
+    .select("*, professionals(name, specialty), services(name, price)")
     .order("starts_at", { ascending: true });
 
-  const appointments = (data ?? []) as AppointmentWithProfessional[];
+  const appointments = (data ?? []) as MyAppt[];
   const now = Date.now();
 
   const upcoming = appointments.filter(
@@ -82,6 +87,11 @@ export default async function MisCitasPage({
                           ? ` · ${a.professionals.specialty}`
                           : ""}
                       </p>
+                      {a.services?.name && (
+                        <p className="text-xs text-[var(--color-accent-soft)]">
+                          {a.services.name} · {fmtPrice(a.services.price)}
+                        </p>
+                      )}
                       {a.notes && (
                         <p className="mt-1 text-xs text-[var(--color-faint)]">
                           {a.notes}
@@ -103,6 +113,7 @@ export default async function MisCitasPage({
                         id={a.id}
                         professionalId={a.professional_id}
                         professionalName={a.professionals?.name ?? "el profesional"}
+                        serviceId={a.service_id}
                       />
                       <CancelButton id={a.id} />
                     </div>

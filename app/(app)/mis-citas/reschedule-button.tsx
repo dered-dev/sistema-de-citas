@@ -12,9 +12,15 @@ interface Props {
   id: string;
   professionalId: string;
   professionalName: string;
+  serviceId?: string | null;
 }
 
-export function RescheduleButton({ id, professionalId, professionalName }: Props) {
+export function RescheduleButton({
+  id,
+  professionalId,
+  professionalName,
+  serviceId,
+}: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [weekdays, setWeekdays] = useState<number[]>([]);
@@ -42,7 +48,7 @@ export function RescheduleButton({ id, professionalId, professionalName }: Props
     setSlot(null);
     setError("");
     startSlots(async () => {
-      setSlots(await getSlots(professionalId, d));
+      setSlots(await getSlots(professionalId, d, serviceId ?? undefined));
     });
   }
 
@@ -57,7 +63,7 @@ export function RescheduleButton({ id, professionalId, professionalName }: Props
       } else {
         setError(res.error);
         if (date) {
-          setSlots(await getSlots(professionalId, date));
+          setSlots(await getSlots(professionalId, date, serviceId ?? undefined));
           setSlot(null);
         }
       }

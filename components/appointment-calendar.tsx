@@ -14,11 +14,13 @@ import {
   instantToBusinessDateStr,
 } from "@/lib/timezone";
 import { SegmentedToggle } from "@/components/segmented-toggle";
+import { fmtPrice } from "@/lib/money";
 
 /** Cita con datos relacionados que necesita el calendario. */
 export type CalAppointment = Appointment & {
   professionals: Pick<Professional, "name" | "specialty"> | null;
   profiles?: Pick<Profile, "full_name" | "email" | "phone"> | null;
+  services?: { name: string; price: number | null } | null;
 };
 
 type Mode = "month" | "week" | "day";
@@ -523,6 +525,12 @@ function DetailPanel({
         <div className="space-y-3 px-4 pb-4 text-sm">
           <Row icon="📅" text={fmtDateLong(a.starts_at)} />
           <Row icon="🕒" text={`${hhmm(s)} – ${hhmm(e)}`} />
+          {a.services?.name && (
+            <Row
+              icon="🩺"
+              text={`${a.services.name} · ${fmtPrice(a.services.price)}`}
+            />
+          )}
           {showClient && (
             <Row icon="👤" text={a.profiles?.full_name || a.profiles?.email || "Cliente"} />
           )}

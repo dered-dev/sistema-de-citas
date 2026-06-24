@@ -6,11 +6,27 @@ import {
   toggleProfessional,
   deleteWorkingHour,
   deleteTimeOff,
+  deleteService,
   assignDoctor,
   unassignDoctor,
   updateSlug,
 } from "../actions";
 import { slugify } from "@/lib/slug";
+
+export function DeleteService({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      disabled={pending}
+      onClick={() => start(() => void deleteService(id))}
+      className="text-[var(--color-faint)] transition hover:text-[var(--color-danger)] disabled:opacity-50"
+      aria-label="Eliminar servicio"
+      title="Eliminar servicio"
+    >
+      ✕
+    </button>
+  );
+}
 
 export function SlugEditor({
   professionalId,

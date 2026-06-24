@@ -112,7 +112,7 @@ export async function rescheduleAppointment(
   // Recupera la cita (RLS garantiza que sea del usuario)
   const { data: appt } = await supabase
     .from("appointments")
-    .select("professional_id, status, starts_at")
+    .select("professional_id, status, starts_at, service_id")
     .eq("id", id)
     .eq("client_id", user.id)
     .single();
@@ -128,11 +128,13 @@ export async function rescheduleAppointment(
     };
   }
 
-  // Valida en el servidor: profesional activo, día no bloqueado, horario real.
+  // Valida en el servidor: profesional activo, día no bloqueado, horario real
+  // (con la duración del servicio original, si lo hubiera).
   const check = await validateBookingSlot(
     appt.professional_id,
     startISO,
     endISO,
+    appt.service_id ?? undefined,
   );
   if (!check.ok) return check;
 

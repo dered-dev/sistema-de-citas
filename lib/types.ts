@@ -26,6 +26,16 @@ export interface Professional {
   created_at: string;
 }
 
+export interface Service {
+  id: string;
+  professional_id: string;
+  name: string;
+  duration_minutes: number;
+  price: number | null;
+  active: boolean;
+  created_at: string;
+}
+
 export interface WorkingHour {
   id: string;
   professional_id: string;
@@ -58,6 +68,7 @@ export interface Appointment {
   status: AppointmentStatus;
   notes: string | null;
   cancellation_reason: string | null;
+  service_id: string | null;
   created_at: string;
 }
 
@@ -68,4 +79,5 @@ export interface AppointmentWithProfessional extends Appointment {
 export interface AppointmentWithRelations extends Appointment {
   professionals: Pick<Professional, "name" | "specialty"> | null;
   profiles: Pick<Profile, "full_name" | "email" | "phone"> | null;
+  services?: Pick<Service, "name" | "price"> | null;
 }

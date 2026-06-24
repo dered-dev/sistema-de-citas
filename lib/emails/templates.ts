@@ -8,6 +8,7 @@ export interface ApptEmailData {
   endISO: string;
   notes?: string | null;
   reason?: string | null;
+  serviceLabel?: string | null;
 }
 
 export interface BuiltEmail {
@@ -102,6 +103,7 @@ export function confirmationEmail(d: ApptEmailData): BuiltEmail {
       introHtml: `Te esperamos con <strong>${d.professionalName}</strong>.`,
       rows: [
         { label: "Profesional", value: d.professionalName },
+        ...(d.serviceLabel ? [{ label: "Servicio", value: d.serviceLabel }] : []),
         { label: "Fecha", value: date },
         { label: "Hora", value: time },
       ],
@@ -114,6 +116,7 @@ export function confirmationEmail(d: ApptEmailData): BuiltEmail {
     text: plain([
       "¡Tu cita quedó confirmada!",
       `Profesional: ${d.professionalName}`,
+      d.serviceLabel ? `Servicio: ${d.serviceLabel}` : "",
       `Fecha: ${date}`,
       `Hora: ${time}`,
       d.notes ? `Nota: ${d.notes}` : "",

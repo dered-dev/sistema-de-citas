@@ -11,6 +11,7 @@ import {
 import { sendMail } from "@/lib/email";
 import { confirmationEmail, relValue } from "@/lib/emails/templates";
 import { buildIcs } from "@/lib/calendar-links";
+import { fmtPrice } from "@/lib/money";
 import type { TimeOff, WorkingHour } from "@/lib/types";
 
 function isDateBlocked(
@@ -51,10 +52,11 @@ export async function getProfessionalAvailability(professionalId: string): Promi
   return { weekdays, blocked };
 }
 
-/** Devuelve los slots disponibles de un profesional en una fecha dada. */
+/** Devuelve los slots disponibles de un profesional (opcionalmente por servicio). */
 export async function getSlots(
   professionalId: string,
   dateStr: string,
+  serviceId?: string,
 ): Promise<Slot[]> {
   const supabase = await createClient();
 
@@ -63,13 +65,12 @@ export async function getSlots(
   const dayStart = businessWallToUtc(y, m, d, 0, 0);
   const dayEnd = new Date(businessWallToUtc(y, m, d + 1, 0, 0).getTime() - 1);
 
-  // Lecturas independientes en paralelo. get_taken_slots (SECURITY DEFINER) ve
-  // TODAS las horas ocupadas sin exponer datos personales.
   const [
     { data: professional },
     { data: timeOff },
     { data: workingHours },
-    { data: booked },
+    { data: ranges },
+    { data: service },
   ] = await Promise.all([
     supabase
       .from("professionals")
@@ -81,29 +82,47 @@ export async function getSlots(
       .select("start_date, end_date")
       .eq("professional_id", professionalId),
     supabase.from("working_hours").select("*").eq("professional_id", professionalId),
-    supabase.rpc("get_taken_slots", {
+    supabase.rpc("get_taken_ranges", {
       p_professional: professionalId,
       p_from: dayStart.toISOString(),
       p_to: dayEnd.toISOString(),
     }),
+    serviceId
+      ? supabase
+          .from("services")
+          .select("duration_minutes")
+          .eq("id", serviceId)
+          .eq("professional_id", professionalId)
+          .eq("active", true)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   if (!professional) return [];
+  if (serviceId && !service) return []; // servicio inválido para este profesional
   if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) return [];
 
-  const bookedList = (booked ?? []) as string[];
+  const bookedRanges = (
+    (ranges ?? []) as { starts_at: string; ends_at: string }[]
+  ).map((r) => ({
+    start: new Date(r.starts_at).getTime(),
+    end: new Date(r.ends_at).getTime(),
+  }));
+
   // Tope de citas por día: si ya está lleno, no hay slots.
-  if (professional.max_per_day && bookedList.length >= professional.max_per_day) {
+  if (professional.max_per_day && bookedRanges.length >= professional.max_per_day) {
     return [];
   }
 
-  const bookedSet = new Set(bookedList.map((iso) => new Date(iso).toISOString()));
+  const duration =
+    (service as { duration_minutes?: number } | null)?.duration_minutes ??
+    professional.slot_minutes;
 
   return generateSlots(
     dateStr,
     (workingHours ?? []) as WorkingHour[],
-    professional.slot_minutes,
-    bookedSet,
+    duration,
+    bookedRanges,
     new Date(),
     professional.buffer_minutes ?? 0,
   );
@@ -118,25 +137,42 @@ export async function validateBookingSlot(
   professionalId: string,
   startISO: string,
   endISO: string,
+  serviceId?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createClient();
 
-  const [{ data: professional }, { data: timeOff }, { data: workingHours }] =
-    await Promise.all([
-      supabase
-        .from("professionals")
-        .select("slot_minutes, active")
-        .eq("id", professionalId)
-        .single(),
-      supabase
-        .from("time_off")
-        .select("start_date, end_date")
-        .eq("professional_id", professionalId),
-      supabase.from("working_hours").select("*").eq("professional_id", professionalId),
-    ]);
+  const [
+    { data: professional },
+    { data: timeOff },
+    { data: workingHours },
+    { data: service },
+  ] = await Promise.all([
+    supabase
+      .from("professionals")
+      .select("slot_minutes, active")
+      .eq("id", professionalId)
+      .single(),
+    supabase
+      .from("time_off")
+      .select("start_date, end_date")
+      .eq("professional_id", professionalId),
+    supabase.from("working_hours").select("*").eq("professional_id", professionalId),
+    serviceId
+      ? supabase
+          .from("services")
+          .select("duration_minutes")
+          .eq("id", serviceId)
+          .eq("professional_id", professionalId)
+          .eq("active", true)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   if (!professional || !professional.active) {
     return { ok: false, error: "Profesional no disponible." };
+  }
+  if (serviceId && !service) {
+    return { ok: false, error: "Servicio no disponible." };
   }
 
   const dateStr = instantToBusinessDateStr(startISO);
@@ -144,12 +180,16 @@ export async function validateBookingSlot(
     return { ok: false, error: "Ese día no está disponible. Elige otro." };
   }
 
+  const duration =
+    (service as { duration_minutes?: number } | null)?.duration_minutes ??
+    professional.slot_minutes;
+
   // Reconstruye los slots reales del día y exige coincidencia exacta.
   const valid = generateSlots(
     dateStr,
     (workingHours ?? []) as WorkingHour[],
-    professional.slot_minutes,
-    new Set(),
+    duration,
+    [],
   ).some((s) => s.startISO === startISO && s.endISO === endISO);
 
   if (!valid) {
@@ -169,6 +209,7 @@ export async function createAppointment(
   endISO: string,
   notes: string,
   phone?: string,
+  serviceId?: string,
 ): Promise<BookingResult> {
   const supabase = await createClient();
 
@@ -182,13 +223,19 @@ export async function createAppointment(
     return { ok: false, error: "Ese horario ya pasó. Elige otro." };
   }
 
-  const check = await validateBookingSlot(professionalId, startISO, endISO);
+  const check = await validateBookingSlot(
+    professionalId,
+    startISO,
+    endISO,
+    serviceId,
+  );
   if (!check.ok) return check;
 
   // Disponibilidad real (respeta descanso entre citas y tope diario).
   const available = await getSlots(
     professionalId,
     instantToBusinessDateStr(startISO),
+    serviceId,
   );
   const slotOk = available.some(
     (s) => s.startISO === startISO && s.endISO === endISO && !s.taken,
@@ -211,8 +258,9 @@ export async function createAppointment(
       starts_at: startISO,
       ends_at: endISO,
       notes: notes.trim() || null,
+      service_id: serviceId || null,
     })
-    .select("id, professionals(name)")
+    .select("id, professionals(name), services(name, price)")
     .single();
 
   if (error) {
@@ -225,6 +273,13 @@ export async function createAppointment(
 
   // Correo de confirmación al cliente (tras responder, sin frenar la reserva).
   const proName = relValue(data.professionals, "name") ?? "el profesional";
+  const svcName = relValue(data.services, "name");
+  const svcPriceRaw = relValue(data.services, "price");
+  const serviceLabel = svcName
+    ? svcPriceRaw
+      ? `${svcName} · ${fmtPrice(Number(svcPriceRaw))}`
+      : svcName
+    : null;
   if (user.email) {
     const ics = buildIcs({
       title: `Cita con ${proName}`,
@@ -240,6 +295,7 @@ export async function createAppointment(
           startISO,
           endISO,
           notes: notes.trim() || null,
+          serviceLabel,
         }),
         attachments: [
           { filename: "cita.ics", content: ics, contentType: "text/calendar" },

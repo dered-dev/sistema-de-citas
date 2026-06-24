@@ -3,14 +3,16 @@ import { createClient } from "@/lib/supabase/server";
 import type {
   AppointmentWithRelations,
   Professional,
+  Service,
   TimeOff,
   WorkingHour,
 } from "@/lib/types";
 import { MiAgendaView } from "./mi-agenda-view";
 import { DoctorAppointmentActions } from "./appointment-actions";
-import { DeleteWorkingHour, DeleteTimeOff } from "./manage";
-import { addMyWorkingHour, addMyTimeOff } from "./actions";
+import { DeleteWorkingHour, DeleteTimeOff, DeleteService } from "./manage";
+import { addMyWorkingHour, addMyTimeOff, addMyService } from "./actions";
 import { ShareLink } from "@/components/share-link";
+import { fmtPrice } from "@/lib/money";
 import {
   fmtAppointment as fmt,
   fmtDateOnly as fmtDate,
@@ -47,11 +49,13 @@ export default async function MiAgendaPage() {
   const pro = professional as Professional;
 
   // Las tres lecturas dependen solo de pro.id y son independientes entre sí.
-  const [{ data: apptData }, { data: hours }, { data: blocks }] =
+  const [{ data: apptData }, { data: hours }, { data: blocks }, { data: svcs }] =
     await Promise.all([
       supabase
         .from("appointments")
-        .select("*, professionals(name, specialty), profiles(full_name, email, phone)")
+        .select(
+          "*, professionals(name, specialty), profiles(full_name, email, phone), services(name, price)",
+        )
         .eq("professional_id", pro.id)
         .order("starts_at", { ascending: true }),
       supabase
@@ -65,11 +69,17 @@ export default async function MiAgendaPage() {
         .select("*")
         .eq("professional_id", pro.id)
         .order("start_date"),
+      supabase
+        .from("services")
+        .select("*")
+        .eq("professional_id", pro.id)
+        .order("created_at"),
     ]);
 
   const appointments = (apptData ?? []) as AppointmentWithRelations[];
   const workingHours = (hours ?? []) as WorkingHour[];
   const timeOff = (blocks ?? []) as TimeOff[];
+  const services = (svcs ?? []) as Service[];
   const now = Date.now();
 
   const upcoming = appointments.filter(
@@ -113,6 +123,11 @@ export default async function MiAgendaPage() {
                       <p className="text-sm capitalize text-[var(--color-muted)]">
                         {f.date}
                       </p>
+                      {a.services?.name && (
+                        <p className="text-xs text-[var(--color-accent-soft)]">
+                          {a.services.name} · {fmtPrice(a.services.price)}
+                        </p>
+                      )}
                       {a.profiles?.phone && (
                         <p className="text-xs text-[var(--color-faint)]">
                           📞 {a.profiles.phone}
@@ -311,6 +326,69 @@ export default async function MiAgendaPage() {
             <button className="btn-ghost py-2">+ Bloquear</button>
           </form>
         </div>
+      </div>
+
+      {/* Servicios */}
+      <div className="card mt-6 p-5">
+        <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-[var(--color-muted)]">
+          Mis servicios
+        </h2>
+        {services.length === 0 ? (
+          <p className="text-sm text-[var(--color-faint)]">
+            Sin servicios. Sin ellos se reserva con tu duración por defecto (
+            {pro.slot_minutes} min).
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {services.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-soft)] px-3 py-1.5 text-xs"
+              >
+                <span className="font-medium">{s.name}</span>
+                <span className="text-[var(--color-muted)]">
+                  {s.duration_minutes} min · {fmtPrice(s.price)}
+                </span>
+                <DeleteService id={s.id} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <form action={addMyService} className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-[8rem] flex-1">
+            <label className="label">Servicio</label>
+            <input
+              name="name"
+              required
+              placeholder="Consulta general"
+              className="input py-2"
+            />
+          </div>
+          <div>
+            <label className="label">Min</label>
+            <input
+              type="number"
+              name="duration_minutes"
+              defaultValue={pro.slot_minutes}
+              min={5}
+              max={240}
+              step={5}
+              className="input w-20 py-2"
+            />
+          </div>
+          <div>
+            <label className="label">Precio</label>
+            <input
+              type="number"
+              name="price"
+              min={0}
+              step="0.01"
+              placeholder="—"
+              className="input w-24 py-2"
+            />
+          </div>
+          <button className="btn-ghost py-2">+ Agregar</button>
+        </form>
       </div>
     </div>
   );

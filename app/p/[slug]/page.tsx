@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import type { Professional, TimeOff, WorkingHour } from "@/lib/types";
+import type { Professional, Service, TimeOff, WorkingHour } from "@/lib/types";
 import { PublicBooking } from "./public-booking";
 
 const UUID_RE =
@@ -91,6 +91,13 @@ export default async function PublicProfessionalPage({
     .select("start_date, end_date")
     .eq("professional_id", pro.id);
 
+  const { data: servicesData } = await supabase
+    .from("services")
+    .select("*")
+    .eq("professional_id", pro.id)
+    .eq("active", true)
+    .order("created_at");
+
   const weekdays = Array.from(
     new Set((hours ?? []).map((w) => (w as WorkingHour).weekday)),
   );
@@ -98,6 +105,7 @@ export default async function PublicProfessionalPage({
     start: (t as TimeOff).start_date,
     end: (t as TimeOff).end_date,
   }));
+  const services = (servicesData ?? []) as Service[];
 
   const publicPath = `/p/${pro.slug ?? pro.id}`;
   const loginHref = `/login?next=${encodeURIComponent(publicPath)}`;
@@ -147,6 +155,7 @@ export default async function PublicProfessionalPage({
         professionalName={pro.name}
         weekdays={weekdays}
         blocked={blocked}
+        services={services}
         isAuthed={Boolean(user)}
         loginHref={loginHref}
       />
