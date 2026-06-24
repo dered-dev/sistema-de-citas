@@ -18,7 +18,7 @@ import { SegmentedToggle } from "@/components/segmented-toggle";
 /** Cita con datos relacionados que necesita el calendario. */
 export type CalAppointment = Appointment & {
   professionals: Pick<Professional, "name" | "specialty"> | null;
-  profiles?: Pick<Profile, "full_name" | "email"> | null;
+  profiles?: Pick<Profile, "full_name" | "email" | "phone"> | null;
 };
 
 type Mode = "month" | "week" | "day";
@@ -525,6 +525,9 @@ function DetailPanel({
           <Row icon="🕒" text={`${hhmm(s)} – ${hhmm(e)}`} />
           {showClient && (
             <Row icon="👤" text={a.profiles?.full_name || a.profiles?.email || "Cliente"} />
+          )}
+          {showClient && a.profiles?.phone && (
+            <Row icon="📞" text={a.profiles.phone} />
           )}
           {a.professionals?.specialty && (
             <Row icon="🏷️" text={a.professionals.specialty} />

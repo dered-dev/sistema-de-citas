@@ -51,7 +51,7 @@ export default async function MiAgendaPage() {
     await Promise.all([
       supabase
         .from("appointments")
-        .select("*, professionals(name, specialty), profiles(full_name, email)")
+        .select("*, professionals(name, specialty), profiles(full_name, email, phone)")
         .eq("professional_id", pro.id)
         .order("starts_at", { ascending: true }),
       supabase
@@ -113,6 +113,11 @@ export default async function MiAgendaPage() {
                       <p className="text-sm capitalize text-[var(--color-muted)]">
                         {f.date}
                       </p>
+                      {a.profiles?.phone && (
+                        <p className="text-xs text-[var(--color-faint)]">
+                          📞 {a.profiles.phone}
+                        </p>
+                      )}
                       {a.notes && (
                         <p className="mt-1 text-xs text-[var(--color-faint)]">
                           {a.notes}

@@ -34,8 +34,10 @@ function initials(name: string) {
 
 export function BookingFlow({
   professionals,
+  defaultPhone = "",
 }: {
   professionals: ProfessionalWithDays[];
+  defaultPhone?: string;
 }) {
   const router = useRouter();
   const [pro, setPro] = useState<ProfessionalWithDays | null>(null);
@@ -43,6 +45,7 @@ export function BookingFlow({
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [notes, setNotes] = useState("");
+  const [phone, setPhone] = useState(defaultPhone);
   const [error, setError] = useState("");
   const [infoPro, setInfoPro] = useState<ProfessionalWithDays | null>(null);
   const [loadingSlots, startSlots] = useTransition();
@@ -76,6 +79,7 @@ export function BookingFlow({
         slot.startISO,
         slot.endISO,
         notes,
+        phone,
       );
       if (res.ok) {
         router.push("/mis-citas?nueva=1");
@@ -237,15 +241,29 @@ export function BookingFlow({
             </dl>
 
             <div className="mt-4">
+              <label htmlFor="phone" className="label">
+                Teléfono de contacto
+              </label>
+              <input
+                id="phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="55 1234 5678"
+                className="input"
+              />
+            </div>
+
+            <div className="mt-3">
               <label htmlFor="notes" className="label">
-                Notas (opcional)
+                Motivo de la cita (opcional)
               </label>
               <textarea
                 id="notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
-                placeholder="Motivo de la cita, detalles…"
+                placeholder="Cuéntanos el motivo o detalles…"
                 className="input resize-none"
               />
             </div>

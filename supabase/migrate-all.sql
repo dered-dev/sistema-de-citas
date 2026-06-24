@@ -1,8 +1,6 @@
 -- =============================================================
 --  MIGRACIÓN CONSOLIDADA — corre TODO este archivo de una vez
---  en: Supabase Dashboard -> SQL Editor.
---  Idempotente. NO borra datos. (No incluye schema.sql.)
---  Generado a partir de las migraciones individuales en orden.
+--  en: Supabase Dashboard -> SQL Editor. Idempotente. NO borra datos.
 -- =============================================================
 
 -- ####################################################################
@@ -661,3 +659,17 @@ create trigger protect_profile_columns
 
 alter table public.appointments
   add column if not exists reminder_sent_at timestamptz;
+
+-- ####################################################################
+-- ## client-phone.sql
+-- ####################################################################
+
+-- =============================================================
+--  Teléfono de contacto del cliente (en su perfil)
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+--  El cliente puede editar su propio teléfono (política "actualizar el propio");
+--  el trigger protect_profile_columns solo blinda el email, no el teléfono.
+-- =============================================================
+
+alter table public.profiles
+  add column if not exists phone text;

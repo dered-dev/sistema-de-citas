@@ -29,7 +29,7 @@ export default async function AdminDashboard({
   const [{ data }, { data: prosData }] = await Promise.all([
     supabase
       .from("appointments")
-      .select("*, professionals(name, specialty), profiles(full_name, email)")
+      .select("*, professionals(name, specialty), profiles(full_name, email, phone)")
       .order("starts_at", { ascending: false }),
     supabase.from("professionals").select("id, name").order("name"),
   ]);
@@ -105,6 +105,7 @@ export default async function AdminDashboard({
                       </p>
                       <p className="text-sm text-[var(--color-muted)]">
                         {a.profiles?.full_name || a.profiles?.email || "Cliente"}
+                        {a.profiles?.phone ? ` · 📞 ${a.profiles.phone}` : ""}
                       </p>
                       {a.notes && (
                         <p className="mt-0.5 text-xs text-[var(--color-faint)]">

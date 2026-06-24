@@ -162,6 +162,7 @@ export async function createAppointment(
   startISO: string,
   endISO: string,
   notes: string,
+  phone?: string,
 ): Promise<BookingResult> {
   const supabase = await createClient();
 
@@ -177,6 +178,12 @@ export async function createAppointment(
 
   const check = await validateBookingSlot(professionalId, startISO, endISO);
   if (!check.ok) return check;
+
+  // Guarda el teléfono de contacto en el perfil del cliente (si lo dio).
+  const cleanPhone = phone?.trim();
+  if (cleanPhone) {
+    await supabase.from("profiles").update({ phone: cleanPhone }).eq("id", user.id);
+  }
 
   const { data, error } = await supabase
     .from("appointments")

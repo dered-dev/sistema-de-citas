@@ -5,18 +5,23 @@ import { BookingFlow, type ProfessionalWithDays } from "./booking-flow";
 export default async function ReservarPage() {
   const supabase = await createClient();
 
-  const [{ data: professionals }, { data: workingHours }, { data: timeOff }] =
-    await Promise.all([
-      supabase
-        .from("professionals")
-        .select("*")
-        .eq("active", true)
-        .order("name"),
-      supabase.from("working_hours").select("professional_id, weekday"),
-      supabase
-        .from("time_off")
-        .select("professional_id, start_date, end_date"),
-    ]);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const [
+    { data: professionals },
+    { data: workingHours },
+    { data: timeOff },
+    { data: me },
+  ] = await Promise.all([
+    supabase.from("professionals").select("*").eq("active", true).order("name"),
+    supabase.from("working_hours").select("professional_id, weekday"),
+    supabase.from("time_off").select("professional_id, start_date, end_date"),
+    user
+      ? supabase.from("profiles").select("phone").eq("id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   // Días laborables únicos por profesional (para deshabilitar en el calendario)
   const weekdayMap = new Map<string, Set<number>>();
@@ -63,7 +68,10 @@ export default async function ReservarPage() {
           Aún no hay profesionales disponibles.
         </div>
       ) : (
-        <BookingFlow professionals={enriched} />
+        <BookingFlow
+          professionals={enriched}
+          defaultPhone={(me as { phone?: string | null } | null)?.phone ?? ""}
+        />
       )}
     </div>
   );

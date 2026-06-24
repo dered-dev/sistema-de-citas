@@ -5,6 +5,7 @@ export interface Profile {
   id: string;
   full_name: string | null;
   email: string | null;
+  phone: string | null;
   role: Role;
   created_at: string;
 }
@@ -64,5 +65,5 @@ export interface AppointmentWithProfessional extends Appointment {
 
 export interface AppointmentWithRelations extends Appointment {
   professionals: Pick<Professional, "name" | "specialty"> | null;
-  profiles: Pick<Profile, "full_name" | "email"> | null;
+  profiles: Pick<Profile, "full_name" | "email" | "phone"> | null;
 }
