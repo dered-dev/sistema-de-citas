@@ -15,12 +15,12 @@ completar y mueve el ítem a **Hecho** si quieres mantener el historial.
 - [x] **Botón "Agregar a calendario"** (.ics / Google Calendar) — en el correo de confirmación (botón Google + adjunto cita.ics) y en Mis citas (Google + descarga .ics).
 - [x] **Compartir por WhatsApp** el link público del profesional — botón en ShareLink (Admin → Profesionales y Doctor → Mi agenda) que abre WhatsApp con mensaje + link.
 
-## 🗓️ Reserva (core)
+## 🗓️ Reserva (core) — ✅ completo
 
-- [ ] **Servicios/tratamientos por profesional** (duración y precio por servicio, no fijo) — `L` · cambia el modelo de slots
-- [ ] **Política de cancelación** (no cancelar/reagendar dentro de X horas) — `S`
-- [ ] **Buffer entre citas** y/o **límite de citas por día** por profesional — `S/M`
-- [ ] **Datos del cliente** (teléfono, motivo) en su perfil y en la reserva — `S`
+- [x] **Servicios/tratamientos por profesional** (precio en MXN + duración variable) — tabla `services`, paso "Servicio" en reserva (in-app y `/p/[slug]`), `get_taken_ranges` para ocupados con duración variable, gestión admin y doctor. `lib/money.ts`.
+- [x] **Política de cancelación** (no cancelar/reagendar dentro de X horas) — `lib/config.ts` (`CANCEL_CUTOFF_HOURS`=24, env-config). Aplica al cliente; admin/doctor sin límite.
+- [x] **Buffer entre citas** + **tope de citas por día** por profesional — `professionals.buffer_minutes` + `max_per_day`; refuerzo en slots y en `createAppointment`.
+- [x] **Datos del cliente** (teléfono, motivo) en su perfil y en la reserva — `profiles.phone`; visible en admin/doctor/calendario.
 
 ## 💳 Negocio / operación
 
@@ -44,13 +44,12 @@ completar y mueve el ítem a **Hecho** si quieres mantener el historial.
 
 ---
 
-## 🔢 Orden sugerido
+## 🔢 Orden sugerido (próximos)
 
-1. **Dashboard de métricas** — impacto alto, sin dependencias. Buen primer paso.
+1. **Dashboard de métricas** — impacto alto, sin dependencias ni SQL. Siguiente paso.
 2. **Exportar a CSV/Excel** — rápido y útil para operación.
-3. **Datos del cliente (teléfono/motivo)** — base para recordatorios y contacto.
-4. **Notificaciones por correo** — alto valor; requiere resolver el SMTP del dominio primero.
-5. El resto según prioridad del negocio.
+3. **Estado "no-show"** — `S`, complementa métricas y operación.
+4. El resto según prioridad del negocio.
 
 ---
 
@@ -66,8 +65,12 @@ completar y mueve el ítem a **Hecho** si quieres mantener el historial.
 - [x] Gestión de usuarios (agregar/editar/roles) con jerarquía superadmin
 - [x] Zona horaria del negocio consistente (generación + visualización)
 - [x] Code-review + simplify aplicados (seguridad, RLS, limpieza)
+- [x] Reserva (core) completa: servicios con precio, política de cancelación, buffer + tope diario, teléfono/motivo del cliente
+- [x] Notificaciones por correo + recordatorio 24 h + "Agregar a calendario" + compartir por WhatsApp
+- [x] Migraciones aplicables con `psql` (`supabase/migrate.sh` + `SUPABASE_DB_URL`)
 
 ---
 
 > Notas: ver [CLAUDE.md](CLAUDE.md) para arquitectura y migraciones. Las
-> migraciones SQL se corren a mano en el SQL Editor de Supabase (idempotentes).
+> migraciones SQL se corren con `bash supabase/migrate.sh` (psql + `SUPABASE_DB_URL`
+> en `.env.local`); también se pueden pegar en el SQL Editor. Son idempotentes.
