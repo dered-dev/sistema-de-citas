@@ -180,7 +180,7 @@ export default async function MiAgendaPage() {
         <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
           Tu link público de reserva — compártelo con tus pacientes
         </p>
-        <ShareLink path={`/p/${pro.slug ?? pro.id}`} />
+        <ShareLink path={`/p/${pro.slug ?? pro.id}`} name={pro.name} />
       </div>
 
       <MiAgendaView

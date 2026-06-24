@@ -77,7 +77,7 @@ export default async function ProfesionalesPage() {
                   Link público de reserva
                 </p>
                 <SlugEditor professionalId={p.id} currentSlug={p.slug ?? ""} />
-                <ShareLink path={`/p/${p.slug ?? p.id}`} />
+                <ShareLink path={`/p/${p.slug ?? p.id}`} name={p.name} />
               </div>
 
               {/* Horarios */}
