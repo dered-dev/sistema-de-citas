@@ -1,6 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Professional, TimeOff, WorkingHour } from "@/lib/types";
-import { addWorkingHour, addTimeOff } from "../actions";
+import {
+  addWorkingHour,
+  addTimeOff,
+  updateProfessionalSettings,
+} from "../actions";
 import {
   ToggleActive,
   DeleteWorkingHour,
@@ -69,6 +73,55 @@ export default async function ProfesionalesPage() {
                   </p>
                 </div>
                 <ToggleActive id={p.id} active={p.active} />
+              </div>
+
+              {/* Ajustes de reserva */}
+              <div className="mt-4 border-t border-[var(--color-border-soft)] pt-4">
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
+                  Ajustes de reserva
+                </p>
+                <form
+                  action={updateProfessionalSettings}
+                  className="flex flex-wrap items-end gap-2"
+                >
+                  <input type="hidden" name="professional_id" value={p.id} />
+                  <div>
+                    <label className="label">Duración (min)</label>
+                    <input
+                      type="number"
+                      name="slot_minutes"
+                      defaultValue={p.slot_minutes}
+                      min={5}
+                      max={240}
+                      step={5}
+                      className="input w-24 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Descanso (min)</label>
+                    <input
+                      type="number"
+                      name="buffer_minutes"
+                      defaultValue={p.buffer_minutes}
+                      min={0}
+                      max={120}
+                      step={5}
+                      className="input w-24 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Máx. por día</label>
+                    <input
+                      type="number"
+                      name="max_per_day"
+                      defaultValue={p.max_per_day ?? ""}
+                      min={1}
+                      placeholder="∞"
+                      className="input w-24 py-2"
+                    />
+                  </div>
+                  <button className="btn-ghost py-2">Guardar</button>
+                </form>
               </div>
 
               {/* Link público para compartir */}

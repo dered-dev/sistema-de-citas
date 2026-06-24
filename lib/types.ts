@@ -17,6 +17,8 @@ export interface Professional {
   bio: string | null;
   avatar_url: string | null;
   slot_minutes: number;
+  buffer_minutes: number;
+  max_per_day: number | null;
   active: boolean;
   slug: string | null;
   profile_id: string | null;

@@ -1,11 +1,6 @@
--- =============================================================
---  MIGRACIÓN CONSOLIDADA — corre TODO este archivo de una vez
---  en: Supabase Dashboard -> SQL Editor. Idempotente. NO borra datos.
--- =============================================================
+-- MIGRACIÓN CONSOLIDADA — corre TODO de una vez en SQL Editor. Idempotente.
 
--- ####################################################################
 -- ## roles.sql
--- ####################################################################
 
 -- =============================================================
 --  Gestión de roles: client / admin / superadmin
@@ -114,9 +109,7 @@ update public.profiles set role = 'admin'
 -- Verifica:
 -- select email, role from public.profiles order by role;
 
--- ####################################################################
 -- ## availability.sql
--- ####################################################################
 
 -- =============================================================
 --  Disponibilidad: horas ocupadas de un profesional
@@ -154,9 +147,7 @@ $$;
 grant execute on function public.get_taken_slots(uuid, timestamptz, timestamptz)
   to authenticated;
 
--- ####################################################################
 -- ## cancellation.sql
--- ####################################################################
 
 -- =============================================================
 --  Motivo de cancelación (opcional)
@@ -166,9 +157,7 @@ grant execute on function public.get_taken_slots(uuid, timestamptz, timestamptz)
 alter table public.appointments
   add column if not exists cancellation_reason text;
 
--- ####################################################################
 -- ## time_off.sql
--- ####################################################################
 
 -- =============================================================
 --  Bloqueos de fechas (festivos / vacaciones) por profesional
@@ -203,9 +192,7 @@ create policy "time_off: admin gestiona"
   using (public.is_admin())
   with check (public.is_admin());
 
--- ####################################################################
 -- ## doctors.sql
--- ####################################################################
 
 -- =============================================================
 --  Rol DOCTOR: profesionales que inician sesión y ven su agenda
@@ -318,9 +305,7 @@ create policy "profiles: doctor ve sus clientes"
     )
   );
 
--- ####################################################################
 -- ## user-invites.sql
--- ####################################################################
 
 -- =============================================================
 --  Pre-autorización de usuarios (agregar usuario por correo + rol)
@@ -415,9 +400,7 @@ begin
 end;
 $$;
 
--- ####################################################################
 -- ## public-booking.sql
--- ####################################################################
 
 -- =============================================================
 --  Página pública de reserva por profesional
@@ -461,9 +444,7 @@ create policy "time_off: lectura pública"
 grant execute on function public.get_taken_slots(uuid, timestamptz, timestamptz)
   to anon;
 
--- ####################################################################
 -- ## slugs.sql
--- ####################################################################
 
 -- =============================================================
 --  Slugs amigables para el link público (/p/ana-torres)
@@ -529,9 +510,7 @@ begin
   end loop;
 end $$;
 
--- ####################################################################
 -- ## edit-users.sql
--- ####################################################################
 
 -- =============================================================
 --  Permitir que admin (y superadmin) editen perfiles de usuarios
@@ -556,9 +535,7 @@ create policy "profiles: admin actualiza"
     and (public.is_superadmin() or profiles.role <> 'superadmin')
   );
 
--- ####################################################################
 -- ## admin-add-admin.sql
--- ####################################################################
 
 -- =============================================================
 --  Regla nueva: el admin también puede pre-autorizar admins
@@ -581,9 +558,7 @@ begin
 end;
 $$;
 
--- ####################################################################
 -- ## admin-add-doctor.sql
--- ####################################################################
 
 -- =============================================================
 --  Regla nueva: el admin también puede vincular/gestionar doctores.
@@ -610,9 +585,7 @@ begin
 end;
 $$;
 
--- ####################################################################
 -- ## protect-profile.sql
--- ####################################################################
 
 -- =============================================================
 --  Endurecer la edición del propio perfil
@@ -645,9 +618,7 @@ create trigger protect_profile_columns
   before update on public.profiles
   for each row execute function public.protect_profile_columns();
 
--- ####################################################################
 -- ## reminders.sql
--- ####################################################################
 
 -- =============================================================
 --  Recordatorios 24h: marca para no reenviar
@@ -660,9 +631,7 @@ create trigger protect_profile_columns
 alter table public.appointments
   add column if not exists reminder_sent_at timestamptz;
 
--- ####################################################################
 -- ## client-phone.sql
--- ####################################################################
 
 -- =============================================================
 --  Teléfono de contacto del cliente (en su perfil)
@@ -673,3 +642,20 @@ alter table public.appointments
 
 alter table public.profiles
   add column if not exists phone text;
+
+-- ## booking-settings.sql
+
+-- =============================================================
+--  Ajustes de reserva por profesional: buffer entre citas y tope diario
+--  Ejecuta en: Supabase Dashboard -> SQL Editor. Idempotente.
+-- =============================================================
+
+-- Minutos de descanso obligatorio entre citas (0 = sin descanso).
+alter table public.professionals
+  add column if not exists buffer_minutes int not null default 0
+  check (buffer_minutes between 0 and 120);
+
+-- Máximo de citas por día (NULL = sin límite).
+alter table public.professionals
+  add column if not exists max_per_day int
+  check (max_per_day is null or max_per_day > 0);

@@ -73,7 +73,7 @@ export async function getSlots(
   ] = await Promise.all([
     supabase
       .from("professionals")
-      .select("slot_minutes")
+      .select("slot_minutes, buffer_minutes, max_per_day")
       .eq("id", professionalId)
       .single(),
     supabase
@@ -91,15 +91,21 @@ export async function getSlots(
   if (!professional) return [];
   if (isDateBlocked(dateStr, (timeOff ?? []) as TimeOff[])) return [];
 
-  const bookedSet = new Set(
-    ((booked ?? []) as string[]).map((iso) => new Date(iso).toISOString()),
-  );
+  const bookedList = (booked ?? []) as string[];
+  // Tope de citas por día: si ya está lleno, no hay slots.
+  if (professional.max_per_day && bookedList.length >= professional.max_per_day) {
+    return [];
+  }
+
+  const bookedSet = new Set(bookedList.map((iso) => new Date(iso).toISOString()));
 
   return generateSlots(
     dateStr,
     (workingHours ?? []) as WorkingHour[],
     professional.slot_minutes,
     bookedSet,
+    new Date(),
+    professional.buffer_minutes ?? 0,
   );
 }
 
@@ -178,6 +184,18 @@ export async function createAppointment(
 
   const check = await validateBookingSlot(professionalId, startISO, endISO);
   if (!check.ok) return check;
+
+  // Disponibilidad real (respeta descanso entre citas y tope diario).
+  const available = await getSlots(
+    professionalId,
+    instantToBusinessDateStr(startISO),
+  );
+  const slotOk = available.some(
+    (s) => s.startISO === startISO && s.endISO === endISO && !s.taken,
+  );
+  if (!slotOk) {
+    return { ok: false, error: "Ese horario ya no está disponible. Elige otro." };
+  }
 
   // Guarda el teléfono de contacto en el perfil del cliente (si lo dio).
   const cleanPhone = phone?.trim();

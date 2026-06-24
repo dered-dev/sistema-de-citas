@@ -23,8 +23,9 @@ function parseTime(t: string): { h: number; m: number } {
  * @param dateStr      Fecha "YYYY-MM-DD" seleccionada
  * @param workingHours Horarios de trabajo del profesional (todos los días)
  * @param slotMinutes  Duración de cada cita en minutos
- * @param bookedStarts Set de ISO strings de citas ya reservadas (inicio)
- * @param now          Fecha/hora actual (para descartar slots pasados)
+ * @param bookedStarts  Set de ISO strings de citas ya reservadas (inicio)
+ * @param now           Fecha/hora actual (para descartar slots pasados)
+ * @param bufferMinutes Descanso obligatorio entre citas (bloquea slots cercanos)
  */
 export function generateSlots(
   dateStr: string,
@@ -32,6 +33,7 @@ export function generateSlots(
   slotMinutes: number,
   bookedStarts: Set<string>,
   now: Date = new Date(),
+  bufferMinutes: number = 0,
 ): Slot[] {
   const [year, month, day] = dateStr.split("-").map(Number);
   // weekday del día seleccionado (de la fecha calendario; no depende de tz)
@@ -40,6 +42,10 @@ export function generateSlots(
   const blocks = workingHours
     .filter((w) => w.weekday === weekday)
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
+
+  const slotMs = slotMinutes * 60000;
+  const bufMs = bufferMinutes * 60000;
+  const bookedMs = [...bookedStarts].map((iso) => new Date(iso).getTime());
 
   const slots: Slot[] = [];
 
@@ -51,20 +57,25 @@ export function generateSlots(
     let cursor = businessWallToUtc(year, month, day, sh, sm);
     const blockEnd = businessWallToUtc(year, month, day, eh, em);
 
-    while (cursor.getTime() + slotMinutes * 60000 <= blockEnd.getTime()) {
-      const end = new Date(cursor.getTime() + slotMinutes * 60000);
-      const startISO = cursor.toISOString();
+    while (cursor.getTime() + slotMs <= blockEnd.getTime()) {
+      const end = new Date(cursor.getTime() + slotMs);
+      const startMs = cursor.getTime();
+      const endMs = end.getTime();
 
-      const isPast = cursor.getTime() <= now.getTime();
-      const isBooked = bookedStarts.has(startISO);
+      const isPast = startMs <= now.getTime();
+      // Ocupado si choca con una cita reservada considerando el descanso:
+      // dos citas [bs,be] y [cs,ce] colisionan si el hueco entre ellas < buffer.
+      const taken = bookedMs.some(
+        (bs) => startMs < bs + slotMs + bufMs && bs < endMs + bufMs,
+      );
 
-      // Los pasados se ocultan; los ocupados se muestran atenuados (taken).
+      // Los pasados se ocultan; los ocupados se muestran atenuados.
       if (!isPast) {
         slots.push({
-          startISO,
+          startISO: cursor.toISOString(),
           endISO: end.toISOString(),
           label: businessTimeLabel(cursor),
-          taken: isBooked,
+          taken,
         });
       }
       cursor = end;

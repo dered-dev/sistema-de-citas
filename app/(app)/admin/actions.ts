@@ -187,6 +187,32 @@ export async function createProfessional(formData: FormData) {
   revalidatePath("/reservar");
 }
 
+/** Edita los ajustes de reserva de un profesional (duración, buffer, tope/día). */
+export async function updateProfessionalSettings(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("professional_id") ?? "");
+  const slot = Number(formData.get("slot_minutes"));
+  const buffer = Number(formData.get("buffer_minutes"));
+  const maxRaw = String(formData.get("max_per_day") ?? "").trim();
+  const max = maxRaw === "" ? null : Number(maxRaw);
+
+  if (!id) return;
+
+  const patch: {
+    slot_minutes?: number;
+    buffer_minutes?: number;
+    max_per_day?: number | null;
+  } = {};
+  if (Number.isFinite(slot) && slot >= 5 && slot <= 240) patch.slot_minutes = slot;
+  if (Number.isFinite(buffer) && buffer >= 0 && buffer <= 120)
+    patch.buffer_minutes = buffer;
+  patch.max_per_day = max && Number.isFinite(max) && max > 0 ? max : null;
+
+  await supabase.from("professionals").update(patch).eq("id", id);
+  revalidatePath("/admin/profesionales");
+  revalidatePath("/reservar");
+}
+
 export async function toggleProfessional(id: string, active: boolean) {
   const { supabase } = await requireAdmin();
   await supabase.from("professionals").update({ active }).eq("id", id);
