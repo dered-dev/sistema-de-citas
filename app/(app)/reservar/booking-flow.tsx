@@ -99,29 +99,49 @@ export function BookingFlow({
             {professionals.map((p) => {
               const active = pro?.id === p.id;
               return (
-                <button
+                <div
                   key={p.id}
-                  type="button"
-                  onClick={() => selectPro(p)}
-                  className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                  className={`flex items-center gap-3 rounded-2xl border p-4 transition ${
                     active
                       ? "border-[var(--color-accent)] bg-[var(--color-surface-2)]"
                       : "border-[var(--color-border)] bg-[var(--color-surface)]/60 hover:border-[var(--color-accent)]/50"
                   }`}
                 >
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--color-accent)] to-[var(--color-accent-2)] text-sm font-semibold text-white">
-                    {initials(p.name)}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{p.name}</span>
-                    <span className="block truncate text-xs text-[var(--color-muted)]">
-                      {p.specialty} · {p.slot_minutes} min
+                  <button
+                    type="button"
+                    onClick={() => selectPro(p)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--color-accent)] to-[var(--color-accent-2)] text-sm font-semibold text-white">
+                      {initials(p.name)}
                     </span>
-                  </span>
-                </button>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="block truncate text-xs text-[var(--color-muted)]">
+                        {p.specialty} · {p.slot_minutes} min
+                      </span>
+                    </span>
+                  </button>
+                  <a
+                    href={`/p/${p.slug ?? p.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title="Ver perfil completo"
+                    className="shrink-0 rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text)]"
+                  >
+                    Ver perfil ↗
+                  </a>
+                </div>
               );
             })}
           </div>
+
+          {pro?.bio && (
+            <p className="mt-3 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-bg-soft)] p-3 text-sm text-[var(--color-muted)]">
+              {pro.bio}
+            </p>
+          )}
         </section>
 
         {pro && (
