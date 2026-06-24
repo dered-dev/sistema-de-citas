@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar } from "@/components/calendar";
+import { Modal } from "@/components/modal";
+import { WEEKDAYS_SHORT } from "@/lib/dates";
 import type { Professional } from "@/lib/types";
 import type { Slot } from "@/lib/slots";
 import { getSlots, createAppointment } from "./actions";
@@ -42,6 +44,7 @@ export function BookingFlow({
   const [slot, setSlot] = useState<Slot | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [infoPro, setInfoPro] = useState<ProfessionalWithDays | null>(null);
   const [loadingSlots, startSlots] = useTransition();
   const [booking, startBooking] = useTransition();
 
@@ -88,6 +91,7 @@ export function BookingFlow({
   }
 
   return (
+    <>
     <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
       {/* Columna izquierda: profesional + calendario */}
       <div className="space-y-6">
@@ -122,26 +126,18 @@ export function BookingFlow({
                       </span>
                     </span>
                   </button>
-                  <a
-                    href={`/p/${p.slug ?? p.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    title="Ver perfil completo"
+                  <button
+                    type="button"
+                    onClick={() => setInfoPro(p)}
+                    title="Ver perfil del profesional"
                     className="shrink-0 rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs text-[var(--color-muted)] transition hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text)]"
                   >
-                    Ver perfil ↗
-                  </a>
+                    Ver perfil
+                  </button>
                 </div>
               );
             })}
           </div>
-
-          {pro?.bio && (
-            <p className="mt-3 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-bg-soft)] p-3 text-sm text-[var(--color-muted)]">
-              {pro.bio}
-            </p>
-          )}
         </section>
 
         {pro && (
@@ -272,6 +268,57 @@ export function BookingFlow({
         )}
       </div>
     </div>
+
+      {/* Modal de perfil del profesional (referencia, sin calendario) */}
+      <Modal
+        open={!!infoPro}
+        onClose={() => setInfoPro(null)}
+        title={infoPro?.name ?? ""}
+        description={infoPro?.specialty ?? undefined}
+      >
+        {infoPro && (
+          <div>
+            <div className="flex items-center gap-4">
+              <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[var(--color-accent)] to-[var(--color-accent-2)] text-xl font-semibold text-white">
+                {initials(infoPro.name)}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <span className="chip">{infoPro.slot_minutes} min por cita</span>
+                {infoPro.weekdays.length > 0 && (
+                  <span className="chip">
+                    {[...infoPro.weekdays]
+                      .sort((a, b) => a - b)
+                      .map((d) => WEEKDAYS_SHORT[d])
+                      .join(" · ")}
+                  </span>
+                )}
+              </div>
+            </div>
+            {infoPro.bio ? (
+              <p className="mt-4 text-sm text-[var(--color-muted)]">
+                {infoPro.bio}
+              </p>
+            ) : (
+              <p className="mt-4 text-sm text-[var(--color-faint)]">
+                Sin descripción.
+              </p>
+            )}
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  selectPro(infoPro);
+                  setInfoPro(null);
+                }}
+                className="btn-primary"
+              >
+                Reservar con {infoPro.name}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }
 
