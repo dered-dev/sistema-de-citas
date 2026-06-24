@@ -43,7 +43,9 @@
       "Bash(brew install *)",
       "Bash(git check-ignore *)",
       "Bash(chmod +x supabase/migrate.sh)",
-      "Bash(bash supabase/migrate.sh booking-settings.sql)"
+      "Bash(bash supabase/migrate.sh booking-settings.sql)",
+      "Bash(node -e \"console.log\\('recharts', require\\('recharts/package.json'\\).version\\)\")",
+      "Bash(perl -0pi -e 's/\\(<Bar\\\\b\\)/$1 isAnimationActive={false}/g' components/metrics/charts.tsx)"
     ]
   }
 }
