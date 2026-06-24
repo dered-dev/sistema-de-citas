@@ -8,6 +8,7 @@ import { sendMail } from "@/lib/email";
 import {
   cancellationEmail,
   rescheduleEmail,
+  doctorCancelNoticeEmail,
   relValue,
 } from "@/lib/emails/templates";
 
@@ -26,23 +27,45 @@ export async function cancelAppointment(id: string, reason?: string) {
     .update({ status: "cancelled", cancellation_reason: cleanReason })
     .eq("id", id)
     .eq("client_id", user.id)
-    .select("starts_at, ends_at, professionals(name)")
+    .select(
+      "starts_at, ends_at, professionals(name, login_email), profiles(full_name)",
+    )
     .single();
 
   if (error) return { ok: false as const, error: "No se pudo cancelar." };
 
-  if (user.email && data) {
-    after(() =>
-      sendMail({
-        to: user.email!,
-        ...cancellationEmail({
-          professionalName: relValue(data.professionals, "name") ?? "el profesional",
-          startISO: data.starts_at,
-          endISO: data.ends_at,
-          reason: cleanReason,
-        }),
-      }),
-    );
+  if (data) {
+    const proName = relValue(data.professionals, "name") ?? "el profesional";
+    const doctorEmail = relValue(data.professionals, "login_email");
+    const clientName =
+      relValue(data.profiles, "full_name") || user.email || "Un cliente";
+
+    after(async () => {
+      // Aviso al cliente
+      if (user.email) {
+        await sendMail({
+          to: user.email,
+          ...cancellationEmail({
+            professionalName: proName,
+            startISO: data.starts_at,
+            endISO: data.ends_at,
+            reason: cleanReason,
+          }),
+        });
+      }
+      // Aviso al doctor (si su ficha tiene correo)
+      if (doctorEmail) {
+        await sendMail({
+          to: doctorEmail,
+          ...doctorCancelNoticeEmail({
+            clientName,
+            startISO: data.starts_at,
+            endISO: data.ends_at,
+            reason: cleanReason,
+          }),
+        });
+      }
+    });
   }
 
   revalidatePath("/mis-citas");

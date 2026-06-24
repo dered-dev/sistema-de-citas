@@ -38,7 +38,11 @@ function layout(opts: {
   introHtml: string;
   rows: { label: string; value: string }[];
   noteHtml?: string;
+  ctaHref?: string;
+  ctaLabel?: string;
 }) {
+  const ctaHref = opts.ctaHref ?? `${SITE_URL}/mis-citas`;
+  const ctaLabel = opts.ctaLabel ?? "Ver mis citas";
   const rows = opts.rows
     .map(
       (r) => `
@@ -60,7 +64,7 @@ function layout(opts: {
         <table style="width:100%;border-collapse:collapse;border-top:1px solid #f0f0f0;padding-top:8px;">${rows}</table>
         ${opts.noteHtml ?? ""}
         <div style="margin-top:24px;">
-          <a href="${SITE_URL}/mis-citas" style="display:inline-block;background:${ACCENT};color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;">Ver mis citas</a>
+          <a href="${ctaHref}" style="display:inline-block;background:${ACCENT};color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;">${ctaLabel}</a>
         </div>
       </div>
       <div style="padding:16px 28px;background:#fafafa;border-top:1px solid #f0f0f0;color:#9ca3af;font-size:12px;">
@@ -128,6 +132,43 @@ export function cancellationEmail(d: ApptEmailData): BuiltEmail {
       `Hora: ${time}`,
       d.reason ? `Motivo: ${d.reason}` : "",
       `Reservar otra: ${SITE_URL}/reservar`,
+    ]),
+  };
+}
+
+/** Aviso al DOCTOR de que un cliente canceló su cita. */
+export function doctorCancelNoticeEmail(d: {
+  clientName: string;
+  startISO: string;
+  endISO: string;
+  reason?: string | null;
+}): BuiltEmail {
+  const date = fmtDateLong(d.startISO);
+  const time = timeRange(d.startISO, d.endISO);
+  return {
+    subject: `Cita cancelada por el cliente — ${date}`,
+    html: layout({
+      heading: "Un cliente canceló su cita",
+      accent: "#ef4444",
+      introHtml: `<strong>${d.clientName}</strong> canceló su cita contigo. Ese horario vuelve a estar libre.`,
+      rows: [
+        { label: "Cliente", value: d.clientName },
+        { label: "Fecha", value: date },
+        { label: "Hora", value: time },
+      ],
+      noteHtml: d.reason
+        ? `<p style="margin:14px 0 0;color:#6b7280;font-size:13px;">Motivo: ${d.reason}</p>`
+        : "",
+      ctaHref: `${SITE_URL}/mi-agenda`,
+      ctaLabel: "Ver mi agenda",
+    }),
+    text: plain([
+      "Un cliente canceló su cita.",
+      `Cliente: ${d.clientName}`,
+      `Fecha: ${date}`,
+      `Hora: ${time}`,
+      d.reason ? `Motivo: ${d.reason}` : "",
+      `Ver mi agenda: ${SITE_URL}/mi-agenda`,
     ]),
   };
 }
