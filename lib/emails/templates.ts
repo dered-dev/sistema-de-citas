@@ -1,5 +1,6 @@
 import { fmtDateLong } from "@/lib/dates";
 import { businessTimeLabel } from "@/lib/timezone";
+import { googleCalendarUrl } from "@/lib/calendar-links";
 
 export interface ApptEmailData {
   professionalName: string;
@@ -40,9 +41,15 @@ function layout(opts: {
   noteHtml?: string;
   ctaHref?: string;
   ctaLabel?: string;
+  secondaryCtaHref?: string;
+  secondaryCtaLabel?: string;
 }) {
   const ctaHref = opts.ctaHref ?? `${SITE_URL}/mis-citas`;
   const ctaLabel = opts.ctaLabel ?? "Ver mis citas";
+  const secondary =
+    opts.secondaryCtaHref && opts.secondaryCtaLabel
+      ? `<a href="${opts.secondaryCtaHref}" style="display:inline-block;margin-left:8px;border:1px solid #d1d5db;color:#374151;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;">${opts.secondaryCtaLabel}</a>`
+      : "";
   const rows = opts.rows
     .map(
       (r) => `
@@ -64,7 +71,7 @@ function layout(opts: {
         <table style="width:100%;border-collapse:collapse;border-top:1px solid #f0f0f0;padding-top:8px;">${rows}</table>
         ${opts.noteHtml ?? ""}
         <div style="margin-top:24px;">
-          <a href="${ctaHref}" style="display:inline-block;background:${ACCENT};color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;">${ctaLabel}</a>
+          <a href="${ctaHref}" style="display:inline-block;background:${ACCENT};color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;">${ctaLabel}</a>${secondary}
         </div>
       </div>
       <div style="padding:16px 28px;background:#fafafa;border-top:1px solid #f0f0f0;color:#9ca3af;font-size:12px;">
@@ -81,6 +88,12 @@ function plain(lines: string[]) {
 export function confirmationEmail(d: ApptEmailData): BuiltEmail {
   const date = fmtDateLong(d.startISO);
   const time = timeRange(d.startISO, d.endISO);
+  const gcal = googleCalendarUrl({
+    title: `Cita con ${d.professionalName}`,
+    startISO: d.startISO,
+    endISO: d.endISO,
+    description: d.notes ?? "Reserva en Sistema de Citas",
+  });
   return {
     subject: `Cita confirmada — ${date}`,
     html: layout({
@@ -95,6 +108,8 @@ export function confirmationEmail(d: ApptEmailData): BuiltEmail {
       noteHtml: d.notes
         ? `<p style="margin:14px 0 0;color:#6b7280;font-size:13px;">Nota: ${d.notes}</p>`
         : "",
+      secondaryCtaHref: gcal,
+      secondaryCtaLabel: "📅 Agregar a Google Calendar",
     }),
     text: plain([
       "¡Tu cita quedó confirmada!",

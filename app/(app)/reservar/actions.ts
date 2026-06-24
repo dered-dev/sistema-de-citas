@@ -10,6 +10,7 @@ import {
 } from "@/lib/timezone";
 import { sendMail } from "@/lib/email";
 import { confirmationEmail, relValue } from "@/lib/emails/templates";
+import { buildIcs } from "@/lib/calendar-links";
 import type { TimeOff, WorkingHour } from "@/lib/types";
 
 function isDateBlocked(
@@ -200,6 +201,12 @@ export async function createAppointment(
   // Correo de confirmación al cliente (tras responder, sin frenar la reserva).
   const proName = relValue(data.professionals, "name") ?? "el profesional";
   if (user.email) {
+    const ics = buildIcs({
+      title: `Cita con ${proName}`,
+      startISO,
+      endISO,
+      description: notes.trim() || "Reserva en Sistema de Citas",
+    });
     after(() =>
       sendMail({
         to: user.email!,
@@ -209,6 +216,9 @@ export async function createAppointment(
           endISO,
           notes: notes.trim() || null,
         }),
+        attachments: [
+          { filename: "cita.ics", content: ics, contentType: "text/calendar" },
+        ],
       }),
     );
   }

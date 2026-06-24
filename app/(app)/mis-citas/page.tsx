@@ -4,6 +4,7 @@ import type { AppointmentWithProfessional } from "@/lib/types";
 import { CancelButton } from "./cancel-button";
 import { RescheduleButton } from "./reschedule-button";
 import { MisCitasView } from "./mis-citas-view";
+import { AddToCalendar } from "@/components/add-to-calendar";
 import { fmtAppointment as fmt, STATUS_LABELS } from "@/lib/dates";
 
 export default async function MisCitasPage({
@@ -85,6 +86,14 @@ export default async function MisCitasPage({
                           {a.notes}
                         </p>
                       )}
+                      <div className="mt-2">
+                        <AddToCalendar
+                          title={`Cita con ${a.professionals?.name ?? "profesional"}`}
+                          startISO={a.starts_at}
+                          endISO={a.ends_at}
+                          description={a.notes ?? undefined}
+                        />
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

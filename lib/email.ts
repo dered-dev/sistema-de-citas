@@ -28,11 +28,18 @@ function fromAddress(): string {
   return `"${name}" <${process.env.GMAIL_USER}>`;
 }
 
+export interface MailAttachment {
+  filename: string;
+  content: string;
+  contentType?: string;
+}
+
 export interface MailInput {
   to: string;
   subject: string;
   html: string;
   text?: string;
+  attachments?: MailAttachment[];
 }
 
 /**
@@ -55,6 +62,7 @@ export async function sendMail(input: MailInput): Promise<boolean> {
       subject: input.subject,
       html: input.html,
       text: input.text,
+      attachments: input.attachments,
     });
     return true;
   } catch (err) {
