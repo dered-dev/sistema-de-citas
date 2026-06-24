@@ -71,11 +71,21 @@ Patrones importantes:
 - **Slugs**: `professionals.slug` único, autogenerado por trigger `set_professional_slug`
   (sin acentos); editable por admin (`updateSlug`).
 
-## Migraciones (Supabase SQL Editor)
+## Migraciones (psql vía `supabase/migrate.sh`)
 
-⚠️ **No puedo correr SQL** (solo tengo la anon key). Las migraciones se ejecutan a
-mano en el **SQL Editor** de Supabase. Todas son **idempotentes** salvo `schema.sql`
-(tiene `DROP TABLE` — solo para instalación inicial).
+✅ **Puedo correr SQL** con `psql` usando `SUPABASE_DB_URL` (conexión directa a
+Postgres) en `.env.local` (gitignored). Helper:
+
+```bash
+bash supabase/migrate.sh                 # corre migrate-all.sql (todo, idempotente)
+bash supabase/migrate.sh services.sql    # un archivo específico
+```
+
+`psql` se instala con `brew install libpq` (es keg-only; el script lo localiza por
+`brew --prefix libpq`). Nunca imprimas la cadena de conexión (lleva la contraseña).
+Alternativa manual: pegar el SQL en el **SQL Editor** de Supabase. Todas las
+migraciones son **idempotentes** salvo `schema.sql` (tiene `DROP TABLE` — solo
+para instalación inicial).
 
 Orden de dependencias (`supabase/`):
 1. `schema.sql` — tablas base, RLS, seed (SOLO setup inicial; borra datos)
@@ -91,10 +101,14 @@ Orden de dependencias (`supabase/`):
 11. `admin-add-admin.sql` — admin pre-autoriza admins
 12. `admin-add-doctor.sql` — admin gestiona doctores (relaja `enforce_role_change`)
 
+Pasos posteriores (ya incluidos en `migrate-all.sql`): `protect-profile.sql`,
+`reminders.sql`, `client-phone.sql`, `booking-settings.sql` (buffer + tope diario),
+`services.sql` (servicios por profesional + `get_taken_ranges`).
+
 - `make-admin.sql`: OBSOLETO (reemplazado por `roles.sql`).
-- `migrate-all.sql`: consolidado de los pasos 2–7 (idempotente). **Desactualizado**:
-  no incluye 8–12. Para una BD nueva: corre `schema.sql`, luego `migrate-all.sql`,
-  luego 8→12. Mantén `migrate-all.sql` o agrega un consolidado nuevo si lo regeneras.
+- `migrate-all.sql`: **consolidado idempotente de todos los pasos 2→N** (16 bloques,
+  regenerado jun 2026). Para una BD nueva: corre `schema.sql`, luego `migrate-all.sql`.
+  Si agregas una migración nueva, regenera `migrate-all.sql` y corre el archivo nuevo.
 - Si editas una política/función, vuelve a correr ese archivo (idempotente).
 
 ## Estructura de rutas
