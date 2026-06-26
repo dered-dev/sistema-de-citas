@@ -16,6 +16,8 @@ export async function GET(request: Request) {
     if (!error) {
       return NextResponse.redirect(`${origin}${next}`);
     }
+    // Diagnóstico: típicamente "code verifier" ausente (PKCE cross-context).
+    console.error("[auth/callback] exchangeCodeForSession:", error.message);
   }
 
   return NextResponse.redirect(`${origin}/login?error=auth`);

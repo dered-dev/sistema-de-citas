@@ -16,10 +16,14 @@ export default function RecuperarPage() {
     setStatus("loading");
     setMessage("");
     const supabase = createClient();
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
 
-    // El destino lo define la plantilla "Reset Password" en Supabase, que usa
-    // el flujo token_hash -> /auth/confirm (robusto, sin PKCE). Ver README/CLAUDE.
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    // Flujo PKCE: el code llega a /auth/callback (que canjea la sesión) y de ahí
+    // a /auth/nueva-contrasena. Para que funcione cross-device, alternativa:
+    // editar la plantilla a token_hash -> /auth/confirm (ver CLAUDE.md).
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${siteUrl}/auth/callback?next=/auth/nueva-contrasena`,
+    });
 
     if (error) {
       setStatus("error");
